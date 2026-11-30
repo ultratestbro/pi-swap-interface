@@ -198,6 +198,9 @@ async function paste(page: Page, address: string): Promise<void> {
 
 test("an EVM contract imports after the warning, and the next round asks the venues for it", async ({page, baseURL}, info) => {
   const seen = await stubNetwork(page, new URL(baseURL!).origin);
+  // Balancer is off by default since its wind-down (D59); switched on here as a viewer would, because its SOR query is
+  // where the import's contract and its on-chain decimals are read back below.
+  await page.addInitScript(() => localStorage.setItem("cp0x.swap.settings.v1", JSON.stringify({providers: {balancer: true}})));
   await page.goto(`./#/?${BASE_PAIR}&amount=1`);
   await expect(page.getByTestId("swap-pay-token")).toHaveAttribute("aria-label", "ETH on Base, change token");
 
