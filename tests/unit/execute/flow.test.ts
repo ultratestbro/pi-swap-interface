@@ -300,6 +300,35 @@ describe("executeSwap through the gate (real engine, fake wallet)", () => {
     expect(sends(calls)).toHaveLength(2);
   });
 
+  it("D62: the wallet broadcast the swap but answered with an error — found on chain by nonce, tracked as sent", async () => {
+    let mined = 4;
+    let sentArgs: WalletCall["args"] | undefined;
+    const w = fakeWallet({
+      onSend: (n, args) => {
+        if (n === 2) {
+          sentArgs = args;
+          mined = 5;
+          throw Object.assign(new Error("Internal JSON-RPC error."), {code: -32603});
+        }
+      },
+    });
+    const FOUND = `0x${"ab".repeat(32)}`;
+    const pub = {
+      ...fakePub(),
+      getTransactionCount: async ({blockNumber}: {blockNumber?: bigint}) => (blockNumber !== undefined ? (blockNumber >= 101n ? 5 : 4) : mined),
+      getBlockNumber: async () => 102n,
+      getBlock: async () => {
+        const a = sentArgs as unknown as {to: string; data: string; value: bigint};
+        return {transactions: [{hash: FOUND, from: ME, nonce: 4, to: a.to, input: a.data, value: a.value}]};
+      },
+    } as unknown as EvmChainReads;
+    const {run, calls} = rig(venue(), {wallet: w, pub});
+    // The nonce read before the swap is 4; when the wallet's error lands the chain already shows nonce 4 mined.
+    const res = await run();
+    expect(res.hash).toBe(FOUND);
+    expect(sends(calls)).toHaveLength(2);
+  });
+
   it("a node refusal of the swap (no funds for gas) still proves nothing was sent: not-sent, the allowance revoked", async () => {
     const w = fakeWallet({
       onSend: (n) => {

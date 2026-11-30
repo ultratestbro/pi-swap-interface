@@ -20,16 +20,12 @@ import type {CrossChainProvider} from "@anywalletkit/protocol-swap2-core/types";
 import type {RuntimeConfig} from "../contracts/config";
 import {recordOmnistonEscrow} from "./omnistonBuilds";
 import type {ProviderStores} from "./stores";
+import {omnistonLog} from "./omnistonTrace";
 
 const json = (d: unknown) => JSON.stringify(d ?? {}, (_k, v: unknown) => (typeof v === "bigint" ? String(v) : v));
 
-/** Bounded diagnostics (the SDK never puts secrets in them) for "why is this pending?" on the status screen. */
-export const omnistonTrace: string[] = [];
-const log = (line: string) => {
-  omnistonTrace.push(line);
-  if (omnistonTrace.length > 200) omnistonTrace.shift();
-  console.debug(line);
-};
+/** Bounded diagnostics (the SDK never puts secrets in them) for "why is this pending?": the status screen copies them (D62). */
+const log = omnistonLog;
 
 /**
  * The real provider; zero fee (no integrator fields), one HTLC execution (the TON escrow builder commits one). A TON
