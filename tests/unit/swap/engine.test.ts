@@ -270,6 +270,22 @@ describe("quoteRoutes", () => {
     expect((await engineOver(unpriced).quoteRoutes(live(same), () => {}))!.routes).toHaveLength(2);
   });
 
+  it("an order venue quoting 1% or more above every other route is its refusal, never a route (D63)", async () => {
+    const same = {from: USDT_ETH, to: USDC_ETH, amountIn: 2_400_000n};
+    // 2026-11-30: CoW's orderbook quoted 2.4 DAI → 2.436 USDC while the rest paid ≈ 2.40; the orders hung unfilled.
+    const above = await engineOver([venue("cow", {min: "2436101", sameChain: true}), venue("zeroex", {min: "2398000", sameChain: true}), venue("kyberswap", {min: "2397000", sameChain: true})]).quoteRoutes(live(same), () => {});
+    expect(above!.routes.map((r) => r.provider).sort()).toEqual(["kyberswap", "zeroex"]);
+    expect(above!.rejections).toEqual([expect.objectContaining({provider: "cow", category: "amount", reason: "Quotes 1.6% above the market"})]);
+    // Under 1% ahead it is a better route like any other; alone, there is nothing to measure it against.
+    const ahead = await engineOver([venue("cow", {min: "2415000", sameChain: true}), venue("zeroex", {min: "2398000", sameChain: true})]).quoteRoutes(live(same), () => {});
+    expect(ahead!.routes.map((r) => r.provider)).toContain("cow");
+    const alone = await engineOver([venue("cow", {min: "2436101", sameChain: true})]).quoteRoutes(live(same), () => {});
+    expect(alone!.routes.map((r) => r.provider)).toEqual(["cow"]);
+    // Only an order venue: a swap venue paying more is simply the best route.
+    const swap = await engineOver([venue("fynd", {min: "2436101", sameChain: true}), venue("zeroex", {min: "2398000", sameChain: true})]).quoteRoutes(live(same), () => {});
+    expect(swap!.routes.map((r) => r.provider)).toContain("fynd");
+  });
+
   it("runs on the shared instances and never closes them", async () => {
     const v = venue("v", {min: "1"});
     const engine = engineOver([v]);

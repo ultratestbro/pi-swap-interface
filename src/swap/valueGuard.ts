@@ -9,6 +9,13 @@
  *     same round delivers MAX_LOSS_PCT more (router `quoteValues`): a small swap whose every route pays fees well
  *     above 5% keeps its routes — only one that is that much worse than another is dropped.
  * Never a route of a venue that measures nothing and has no priced alternative: nothing is hidden on a guess.
+ *
+ * An order venue's quote too far ABOVE the market is left out the same way (D63; owner 2026-11-30 after CoW's orderbook
+ * quoted 2.4 DAI → 2.436–2.458 USDC while every other route paid ≈ 2.40: the signed orders' floors sat above what any
+ * solver would pay, and they hung "in progress" until they expired unfilled). A route of ORDER_VENUES (its quote
+ * becomes a signed order with that floor, filled only if a solver meets it) is filed under "amount" ("Quotes 1.5% above
+ * the market") when it pays MAX_ORDER_LEAD_PCT or more over the best route of another venue in the same round — the
+ * same output token and amount, so the raw amounts compare. Not without such a route: nothing to measure it against.
  */
 import {quoteValues} from "@anywalletkit/protocol-swap2-router/value";
 import type {Swap2Refusal} from "@anywalletkit/protocol-swap2-core/errors";
@@ -18,6 +25,35 @@ import type {Quote, QuoteParams} from "@anywalletkit/protocol-swap2-core/types";
 export const MAX_IMPACT_BPS = 500;
 /** The value lost (and the better route's lead) from which a route is left out, in percent. */
 export const MAX_LOSS_PCT = 5;
+
+/** Venues whose quote becomes a signed order (a floor a solver must meet), not a transaction that runs as simulated. */
+export const ORDER_VENUES: ReadonlySet<string> = new Set(["cow"]);
+/** An order venue's lead over the best other route from which its route is left out, in percent. */
+export const MAX_ORDER_LEAD_PCT = 1;
+
+/** The refusal text an order venue's route is filed under when it quotes far above the rest (refusals.ts reads it). */
+export const aboveMarketText = (provider: string, pct: number): string =>
+  `${provider}: quotes ${pct.toFixed(1)}% above every other route — an order at that price would likely never be filled`;
+
+/** How far (in percent) `q` pays above the best route of another venue among `quotes`, or null with none to compare. */
+function leadPct(q: Quote, quotes: readonly Quote[]): number | null {
+  let best = 0n;
+  for (const o of quotes) {
+    if (o.provider === q.provider) continue;
+    try {
+      const v = BigInt(o.destAmount);
+      if (v > best) best = v;
+    } catch {
+      // an unreadable amount compares with nothing
+    }
+  }
+  if (best <= 0n) return null;
+  try {
+    return Number(((BigInt(q.destAmount) - best) * 10_000n) / best) / 100;
+  } catch {
+    return null;
+  }
+}
 
 /** The refusal text a left-out route is filed under (refusals.ts reads "loses N% … price impact"). */
 export const lossText = (provider: string, pct: number): string =>
@@ -49,8 +85,10 @@ export function dropLossy<Q extends Quote>(
         : v && v.lossPct !== null && v.lossPct >= MAX_LOSS_PCT && v.betterAlternative && v.betterAlternative.byPct >= MAX_LOSS_PCT
           ? v.lossPct
           : null;
-    if (lost === null) kept.push(q);
-    else dropped.push({provider: q.provider, message: lossText(q.provider, lost), reason: "insufficient_liquidity"});
+    const lead = lost === null && ORDER_VENUES.has(q.provider) ? leadPct(q, quotes) : null;
+    if (lost !== null) dropped.push({provider: q.provider, message: lossText(q.provider, lost), reason: "insufficient_liquidity"});
+    else if (lead !== null && lead >= MAX_ORDER_LEAD_PCT) dropped.push({provider: q.provider, message: aboveMarketText(q.provider, lead)});
+    else kept.push(q);
   });
   return {kept, dropped};
 }

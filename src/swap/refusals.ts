@@ -112,6 +112,13 @@ const RULES: readonly Rule[] = [
     short: (m) => `Loses ${m[1]}% to price impact`,
     detail: "Its pools are too thin for this amount — you'd get far less than you pay, so we left it out. A smaller amount may work.",
   },
+  // ── the page's own: an order venue's route left out for quoting far above every other route (valueGuard.ts, D63) ──
+  {
+    category: "amount",
+    re: /^quotes ([\d.]+)% above every other route/,
+    short: (m) => `Quotes ${m[1]}% above the market`,
+    detail: "Its order would ask more than any solver is likely to pay, so it would probably sit unfilled until it expires. Pick another route.",
+  },
   // ── venue codes that mean something else elsewhere ──
   {
     provider: "relay",

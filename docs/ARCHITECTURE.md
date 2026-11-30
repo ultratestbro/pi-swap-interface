@@ -2120,6 +2120,17 @@ only once this page discloses its secret, and why it didn't was only in the page
 validators' refusals now go to `swap/omnistonTrace.ts` (200 lines, outside the lazy Omniston chunk, no secrets), and an
 Omniston swap's status screen offers "Copy diagnostics": the record's id, status, times and source tx, then that trace.
 
+**D63 — An order venue quoting far above every other route is a refusal, not a route (owner, 2026-11-30).** CoW's
+orderbook quoted 2.4 DAI → 2.436–2.458 USDC on Ethereum (verified quotes, re-checked against its API the same hour)
+while 0x, KyberSwap and the rest paid ≈ 2.40. A CoW quote becomes a signed order whose floor sits under that quote, so
+both orders asked more than any solver would pay and read "in progress" for 20 minutes until they expired unfilled;
+nothing is lost, but the swap never happens. valueGuard's `dropLossy` (D50) now also leaves out a route of
+`ORDER_VENUES` (CoW) that pays `MAX_ORDER_LEAD_PCT` (1 %) or more over the best route of another venue in the same
+round (same output token and amount, so raw amounts compare), filed under "amount": "Quotes 1.6% above the market".
+Under 1 % ahead it stays a better route like any other; with no other venue's route there is nothing to measure it
+against and it stays; the review's re-quote of a picked route is not compared (it has no peers). A swap venue paying
+more is not touched: its transaction runs as simulated.
+
 ## 5. Conventions
 
 - **TypeScript**: strict, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` (use `import type`). Named exports
