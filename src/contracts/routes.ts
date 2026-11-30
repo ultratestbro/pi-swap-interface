@@ -49,6 +49,11 @@ export interface RouteView {
   /** The connected wallet's allowance for `approvalSpender` already covers this swap (D55): no approval will be asked. */
   approvalInPlace?: true;
   /**
+   * Part of the route fills a maker's KyberSwap limit order (protocol-swap2-kyberswap 0.3.0 `providerData.offchain`,
+   * D61): its quote lives 30 s at most, and an order taken before signing ends in "quote expired", nothing sent.
+   */
+  limitOrder?: true;
+  /**
    * A signed order a solver sends (swap2-core 0.17.0 `Quote.gasless`, CoW's token sale, D48): no swap gas. `permit`:
    * the token offers a gas-free EIP-2612 permit for the allowance, so no approval transaction either (unless an open
    * order of the same token already holds one, decided at Confirm).

@@ -57,6 +57,11 @@ export interface SwapWebHealth {
   thornode: boolean;
   /** The Etherscan slot carries the Approvals section's scan with cp0x's key (D46; absent on an older server: false). */
   etherscan?: boolean;
+  /**
+   * KyberSwap's routes include its limit orders (D61: the server's KYBERSWAP_LIMIT_ORDERS; absent on an older server:
+   * false). RFQ makers stay out either way.
+   */
+  kyberswapLimitOrders?: boolean;
 }
 
 /** The slots that carry traffic. */
@@ -111,7 +116,7 @@ export function parseHealth(raw: unknown): SwapWebHealth | null {
   const venues: Partial<Record<ProxyVenue, "keyed" | "anonymous">> = {};
   for (const v of PROXY_VENUES) venues[v] = raw.venues[v] === "keyed" ? "keyed" : "anonymous";
   const chains = Array.isArray(raw.rpc.chains) ? raw.rpc.chains.filter((c): c is string => typeof c === "string" && /^(\d{1,12}|solana)$/.test(c)) : [];
-  return {venues, rpc: {configured: raw.rpc.configured === true, chains}, thornode: raw.thornode === true, etherscan: raw.venues.etherscan === "keyed"};
+  return {venues, rpc: {configured: raw.rpc.configured === true, chains}, thornode: raw.thornode === true, etherscan: raw.venues.etherscan === "keyed", kyberswapLimitOrders: raw.kyberswapLimitOrders === true};
 }
 
 /**
@@ -392,6 +397,8 @@ export interface StandardRuntime {
   settled(): Promise<void>;
   /** The Etherscan slot's URL while health says it is keyed (D46); null before the answer or without it. */
   etherscanUrl(): string | null;
+  /** Health asks for KyberSwap's limit orders (D61); false before the answer, without it, and on an older server. */
+  kyberswapLimitOrders(): boolean;
   /** Run the health check (once). */
   start(): Promise<void>;
   status(): ConnectionStatus;
@@ -483,6 +490,7 @@ export function createStandardRuntime(
     venueLive: (venue) => live(`venue:${venue}`),
     settled: () => settledP,
     etherscanUrl: () => (answer?.etherscan ? `${plan.base}/venue/etherscan/v2/api` : null),
+    kyberswapLimitOrders: () => answer?.kyberswapLimitOrders === true,
     start() {
       started ??= (async () => {
         // The timer settles the page even if the answer never comes; a late answer is ignored (the page stays Public).
@@ -543,6 +551,11 @@ export const standardFetch = (): typeof fetch | undefined => runtime?.fetch;
 export interface ProxyOnlySlot {
   base: string;
   live(): boolean;
+  /**
+   * KyberSwap's slot only: health asks for its limit orders (D61). Fixed once health answers, which is before the
+   * slot is live, so every quote and execution on the page asks with the same filter.
+   */
+  limitOrders?(): boolean;
 }
 
 /** The venues only cp0x's proxy reaches (connection.ts PROXY_ONLY), as providers.ts builds them. */
@@ -557,7 +570,11 @@ export function standardProxyOnly(venue: ProxyOnlyVenue): ProxyOnlySlot | undefi
   const plan = pageConnection().plan;
   const rt = runtime;
   if (!rt || !plan || plan.venues[venue] !== null) return undefined;
-  return {base: `${plan.base}/venue/${venue}`, live: () => rt.venueLive(venue)};
+  return {
+    base: `${plan.base}/venue/${venue}`,
+    live: () => rt.venueLive(venue),
+    ...(venue === "kyberswap" ? {limitOrders: () => rt.kyberswapLimitOrders()} : {}),
+  };
 }
 
 /** Fynd's slot (standardProxyOnly). */

@@ -49,7 +49,7 @@ import {ACROSS_CHAINS} from "@anywalletkit/protocol-swap2-across/config";
 import type {ProviderName, RuntimeConfig, VenueKeys} from "../contracts/config";
 import {getRuntimeConfig, pageConnection, standardFetch, standardProxyOnly, venueKeys, type ProxyOnlySlot} from "../config";
 import {lazyOmniston} from "./omnistonLazy";
-import {coolDownOnRateLimit, isWrapPair, narrowRoute, paced, payoutToSigner, whileLive, withQuoteGap} from "./providerWrappers";
+import {coolDownOnRateLimit, either, isWrapPair, narrowRoute, paced, payoutToSigner, whileLive, withQuoteGap} from "./providerWrappers";
 import {rpcFailoverFetch} from "./rpcFailover";
 import {createProviderStores, type ProviderStores} from "./stores";
 
@@ -206,7 +206,13 @@ export function buildProviders(
   if (on.kyberswap) {
     if (extras.kyberswap) {
       const slot = extras.kyberswap;
-      out.push(whileLive(kyberswapProvider({apiKey: PROXY_KEY_PLACEHOLDER, baseUrl: slot.base, rpcUrls: evm, clientId: KYBER_CLIENT_ID}), slot.live));
+      // D61: KyberSwap's limit orders while health says so (the server's KYBERSWAP_LIMIT_ORDERS): routes then name
+      // the chain's RFQ sources in excludedSources instead of excludeRFQSources=true. RFQ makers stay out either way
+      // (their quotes outlive neither a review nor an approval). Without the flag, the 0.2.0 request byte for byte.
+      const kyber = (limitOrders: "exclude" | "include") =>
+        kyberswapProvider({apiKey: PROXY_KEY_PLACEHOLDER, baseUrl: slot.base, rpcUrls: evm, clientId: KYBER_CLIENT_ID, limitOrders, rfq: "exclude"});
+      const {limitOrders} = slot;
+      out.push(whileLive(limitOrders ? either(kyber("exclude"), kyber("include"), () => limitOrders.call(slot)) : kyber("exclude"), slot.live));
     } else if (extras.kyberswapDirect) {
       out.push(coolDownOnRateLimit(kyberswapProvider({rpcUrls: evm, clientId: KYBER_CLIENT_ID})));
     }

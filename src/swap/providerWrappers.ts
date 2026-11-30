@@ -84,6 +84,25 @@ export function withQuoteGap(p: CrossChainProvider, gapMs: number): CrossChainPr
   return delegate(p, {getQuote: quote});
 }
 
+/**
+ * One venue built twice with a different setting, asked as one (D61: KyberSwap with and without its limit orders):
+ * every call goes to `on` while `onNow()` holds, else to `off`, each bound to its own instance. Plain members (name,
+ * flags) are `off`'s — both copies come from the same factory, so they share them. `onNow` must not change between a
+ * quote and its execution: Standard's health answer, fixed before the slot is live.
+ */
+export function either(off: CrossChainProvider, on: CrossChainProvider, onNow: () => boolean): CrossChainProvider {
+  const base = delegate(off);
+  const out: Record<string, unknown> = {...base};
+  for (const [k, v] of Object.entries(base)) {
+    if (typeof v !== "function") continue;
+    out[k] = (...args: unknown[]) => {
+      const p = (onNow() ? on : off) as unknown as Record<string, (...a: unknown[]) => unknown>;
+      return p[k]!.apply(p, args);
+    };
+  }
+  return out as unknown as CrossChainProvider;
+}
+
 /** whileLive's gate per wrapped provider (engine.ts enabledVenues reads it through `isLive`). */
 const gates = new WeakMap<CrossChainProvider, () => boolean>();
 

@@ -78,6 +78,8 @@ export function toRouteView(
     // web: the route's approval is already in place (D55) — the row says so, and its gas counts none.
     ...(gasUsd?.approved?.(q) ? {approvalInPlace: true as const} : {}),
     ...(gas > 0 && statedGas(q) !== null && !(q.gasless && !q.txRequest) ? {gasEstimated: true as const} : {}),
+    // protocol-swap2-kyberswap 0.3.0 (D61): "limit-order", "rfq" or "rfq,limit-order" for a route with off-chain hops.
+    ...(q.providerData?.offchain?.split(",").includes("limit-order") ? {limitOrder: true as const} : {}),
     // protocol-swap2-cow 0.1.0 names it "offered" or "none" (both truthy as strings).
     ...(q.gasless && !q.txRequest ? {gasless: {permit: q.providerData?.permit === "offered"}} : {}),
   };

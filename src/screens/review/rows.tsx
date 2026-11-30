@@ -79,6 +79,7 @@ export function reviewRows({
   const routeNote = [
     eta === "—" ? null : eta,
     TWO_PHASE.has(route.provider) && cross ? "claim on arrival" : null,
+    route.limitOrder ? `via a ${name} limit order` : null,
   ]
     .filter(Boolean)
     .join(" · ");

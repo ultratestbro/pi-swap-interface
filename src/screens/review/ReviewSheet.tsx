@@ -23,7 +23,7 @@ import type {WalletFamily, WalletsApi} from "../../contracts/wallets";
 import {savedOverrides, usePorts} from "../../config";
 import {chainBySlugWeb, destTokenId} from "../../catalog";
 import {FYND_LICENSE_URL, ORDER_VENUES, PERMIT2_VENUES, balanceProblem, fyndRouterNotice, gasInNative, isStale, nativeShortfall, routeFloor} from "../../swap";
-import {swapErrorText, swapFeeCap, uncappedFeeText} from "../../execute";
+import {QUOTE_EXPIRED_TEXT, swapErrorText, swapFeeCap, uncappedFeeText} from "../../execute";
 import {statusView, swapSteps, wasInterrupted} from "../../activity";
 import {Button, Icon, ReviewSkeleton, Sheet, SheetHeader, SwapSteps, Text, TokenIcon, TxReviewCard, formatCountdown, showToast} from "../../ui";
 import {StatusView, activeDetail} from "../activity/StatusView";
@@ -305,7 +305,13 @@ export function ReviewSheet({open, draft, tokens, wallets, slippage, onClose, on
           </Text>
         </div>
         <div className={s.actions}>
-          <Button kind="secondary" block title="Review again" onClick={() => setPhase({step: "review"})} data-testid="swap-retry" />
+          <Button
+            kind="secondary"
+            block
+            title={phase.message.startsWith(QUOTE_EXPIRED_TEXT) ? "Refresh quote" : "Review again"}
+            onClick={() => setPhase({step: "review"})}
+            data-testid="swap-retry"
+          />
           <Button block title="Close" onClick={onClose} data-testid="swap-close" />
         </div>
       </div>

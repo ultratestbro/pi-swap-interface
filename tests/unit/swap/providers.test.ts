@@ -665,7 +665,8 @@ describe("KyberSwap (D52): cp0x's slot in Standard, its keyless API in Public / 
     const config = standardSlots(DEFAULT_RUNTIME_CONFIG, API).config;
     let live = false;
     const p = buildProviders(config, stores(true), {kyberswap: {base: KYBER_BASE, live: () => live}, kyberswapDirect: false}).find((x) => x.name === "kyberswap")!;
-    expect(lastConfig(kyberswapProvider)).toEqual({apiKey: PROXY_KEY_PLACEHOLDER, baseUrl: KYBER_BASE, rpcUrls: config.evmRpc, clientId: KYBER_CLIENT_ID});
+    // Without the limit-order flag (D61): one provider, both kinds of off-chain liquidity out — 0.2.0's request.
+    expect(lastConfig(kyberswapProvider)).toEqual({apiKey: PROXY_KEY_PLACEHOLDER, baseUrl: KYBER_BASE, rpcUrls: config.evmRpc, clientId: KYBER_CLIENT_ID, limitOrders: "exclude", rfq: "exclude"});
     const pair = [{chain: "eip155:8453", token: "ETH"}, {chain: "eip155:8453", token: USDC_BASE_ADDR}] as const;
     expect(p.supportsRoute(...pair)).toBe(false);
     live = true;
@@ -673,6 +674,32 @@ describe("KyberSwap (D52): cp0x's slot in Standard, its keyless API in Public / 
     // The SDK's own hooks survive the wrapper: the simulation before signing and the account's own gas estimate.
     expect(typeof p.preflightDeposit).toBe("function");
     expect(p.ownGasEstimate).toBe(true);
+  });
+
+  it("Standard with health's limit-order flag (D61): two copies, every call to the one the flag picks; RFQ out in both", async () => {
+    const config = standardSlots(DEFAULT_RUNTIME_CONFIG, API).config;
+    vi.mocked(kyberswapProvider).mockClear();
+    let limitOrders = true;
+    const p = buildProviders(config, stores(true), {kyberswap: {base: KYBER_BASE, live: () => true, limitOrders: () => limitOrders}, kyberswapDirect: false}).find((x) => x.name === "kyberswap")!;
+    const calls = vi.mocked(kyberswapProvider).mock.calls.map(([c]) => c);
+    expect(calls.map((c) => [c?.limitOrders, c?.rfq])).toEqual([["exclude", "exclude"], ["include", "exclude"]]);
+    const [off, on] = vi.mocked(kyberswapProvider).mock.results.map((r) => r.value as CrossChainProvider);
+    const quoteOff = vi.spyOn(off!, "getQuote").mockResolvedValue(null);
+    const quoteOn = vi.spyOn(on!, "getQuote").mockResolvedValue(null);
+    const buildOn = vi.spyOn(on!, "buildDeposit").mockResolvedValue({} as never);
+    const params = {fromChain: "eip155:1", toChain: "eip155:1"} as unknown as Parameters<CrossChainProvider["getQuote"]>[0];
+    await p.getQuote(params);
+    await p.buildDeposit({} as never);
+    expect(quoteOn).toHaveBeenCalledTimes(1);
+    expect(buildOn).toHaveBeenCalledTimes(1);
+    expect(quoteOff).not.toHaveBeenCalled();
+    limitOrders = false;
+    await p.getQuote(params);
+    expect(quoteOff).toHaveBeenCalledTimes(1);
+    // The same SDK hooks either way.
+    expect(typeof p.preflightDeposit).toBe("function");
+    expect(p.ownGasEstimate).toBe(true);
+    expect(p.exactAllowanceOnly?.("eip155:1")).toBe(true);
   });
 
   it("Public / Custom: KyberSwap's keyless public API, no key and no baseUrl; a Standard page without its slot asks nothing", () => {

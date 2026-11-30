@@ -60,6 +60,7 @@ export function routeMeta(r: WebRoute): string {
     feeUsd > 0 ? `fees ${formatUsd(feeUsd)}` : r.gasless && r.gasUsd === null ? "no gas" : r.gasUsd === null ? "fees in price" : null,
     r.gasUsd !== null ? gasBound(r.gasUsd, r.gasEstimated) : null,
     permit ? "signed permit" : r.approvalSpender ? (r.approvalInPlace ? "approved" : "approval") : null,
+    r.limitOrder ? "limit order" : null,
   ]
     .filter(Boolean)
     .join(" · ");
