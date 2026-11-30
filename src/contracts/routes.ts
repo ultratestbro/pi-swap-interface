@@ -46,6 +46,8 @@ export interface RouteView {
   gasMaxUsd?: number;
   /** `gasUsd` is the venue's own estimate of the gas used ("gas ~$x"), not the bound ("gas ≤ $x"). */
   gasEstimated?: true;
+  /** The connected wallet's allowance for `approvalSpender` already covers this swap (D55): no approval will be asked. */
+  approvalInPlace?: true;
   /**
    * A signed order a solver sends (swap2-core 0.17.0 `Quote.gasless`, CoW's token sale, D48): no swap gas. `permit`:
    * the token offers a gas-free EIP-2612 permit for the allowance, so no approval transaction either (unless an open

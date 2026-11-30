@@ -23,10 +23,13 @@ import type {Swap2Refusal, Swap2RefusalInfo} from "@anywalletkit/protocol-swap2-
 import type {CrossChainProvider, Quote, QuoteParams} from "@anywalletkit/protocol-swap2-core/types";
 import type {SwapStatus} from "../contracts/activity";
 import type {QuoteRequest, RoutePick, RouteSnapshot, RoutesRequest, WebRoute} from "../contracts/routes";
-import {destTokenId, publicClient} from "../catalog";
+import {erc20Abi, type Address} from "viem";
+import {destTokenId, multicallAddress, publicClient} from "../catalog";
 import {getRuntimeConfig, keyedOnly, proxySettled, proxyVenueLive} from "../config";
 import {chainByCaip2} from "../shared";
-import {gasPricer, ROUTER_RANKING, type GasPricer} from "./gas";
+import {approvalInPlace} from "./approvals";
+import {gasPricer, ROUTER_RANKING, type GasPricer, type QuoteGasLike} from "./gas";
+import {orderSpender} from "./providerMeta";
 import {createVenueBackoff, type VenueBackoff} from "./limiter";
 import {lazyLoads} from "./omnistonLazy";
 import {KEYED_PREVIEW_VENUES, previewAddressing, previewBaseParams, previewSkip, scrubSamples} from "./preview";
@@ -170,6 +173,13 @@ export interface QuoteEngineDeps {
    * `QuoteParams.blockNumber`, D54); null when it doesn't answer — the round then quotes at "latest", as before.
    */
   blockNumber?: (caip2: string) => Promise<string | null>;
+  /**
+   * The source token's allowances from `owner` to each of `spenders`, keyed by lowercase spender; a spender missing from
+   * the map is unknown (D55). A route whose approval is already in place then shows "approved" and its gas counts none.
+   */
+  allowances?: (caip2: string, token: string, owner: string, spenders: readonly string[]) => Promise<ReadonlyMap<string, bigint>>;
+  /** The viewer's approval settings (D55); default the runtime config's. */
+  approvalSettings?: () => {reuse: boolean; keepUnspent: boolean};
   /** Venues that answered with a rate limit sit out until their wait is over (D29); default one per engine. */
   backoff?: VenueBackoff;
   /** What a round waits for (up to LAZY_WAIT_MS) before it picks the venues: providers still loading; null = none. */
@@ -219,11 +229,46 @@ export function createQuoteEngine(deps: QuoteEngineDeps): QuoteEngine {
   const backoff = deps.backoff ?? createVenueBackoff();
 
   /** USD gas per quote for this request's source (0 when unknown — ranking stays on price). Mobile engine.ts sourceGas. */
-  async function sourceGas(req: Pick<QuoteRequest, "from">, prices?: Prices): Promise<GasPricer> {
+  async function sourceGas(req: Pick<QuoteRequest, "from">, prices?: Prices, approved?: (q: QuoteGasLike) => boolean): Promise<GasPricer> {
     const evm = req.from.family === "evm";
     const wei = evm && deps.gasPrice ? await deps.gasPrice(req.from.caip2).catch(() => null) : null;
     const native = chainByCaip2(req.from.caip2)?.native.symbol;
-    return gasPricer({evm, isToken: req.from.contract !== null}, wei, native ? prices?.[native] : undefined);
+    return gasPricer({evm, isToken: req.from.contract !== null}, wei, native ? prices?.[native] : undefined, approved);
+  }
+
+  /**
+   * Which quotes' approvals are already in place (D55), from one read of the source token's allowances to the asked
+   * venues' spenders — a wallet-paid ERC-20 on an EVM chain with its owner known (a live request) only. No read, or a
+   * failed one: undefined, every route keeps its approval.
+   */
+  async function approvalsInPlace(req: QuoteRequest, venues: readonly CrossChainProvider[]): Promise<((q: QuoteGasLike) => boolean) | undefined> {
+    const {from} = req;
+    if (!deps.allowances || from.family !== "evm" || !from.contract || from.payMode === "deposit" || !req.refundAddress) return undefined;
+    const chain = from.caip2;
+    const spenders = new Set<string>();
+    for (const p of venues) {
+      try {
+        for (const s of p.spenders?.(chain) ?? []) spenders.add(s.toLowerCase());
+      } catch {
+        // a venue that can't name its spenders here keeps its approval
+      }
+      const order = orderSpender(p.name, chain);
+      if (order) spenders.add(order.toLowerCase());
+    }
+    if (!spenders.size) return undefined;
+    const allowances = await deps.allowances(chain, from.contract, req.refundAddress, [...spenders]).catch(() => null);
+    if (!allowances?.size) return undefined;
+    const settings = deps.approvalSettings?.() ?? getRuntimeConfig().approvals;
+    return (q) =>
+      approvalInPlace({
+        provider: q.provider ?? "",
+        spender: q.txRequest?.approvalAddress ?? q.providerData?.approvalAddress,
+        allowances,
+        amountIn: req.amountIn,
+        from,
+        settings,
+        venue: venues.find((p) => p.name === q.provider),
+      });
   }
 
   /** The source chain's native coin at its price, for a route's bridge fee in USD (toWebRoute); undefined while unpriced. */
@@ -274,7 +319,13 @@ export function createQuoteEngine(deps: QuoteEngineDeps): QuoteEngine {
     // it, so their rows compare like for like; API-priced venues ignore it. Asked only when a venue in the round honours
     // it, read alongside the gas price. Never on the review's re-quote (requoteRoute): that one prices the latest state.
     const pins = req.from.family === "evm" && !!deps.blockNumber && providers.some((p) => p.honorsBlockNumber === true && asked.includes(p.name));
-    const [gas, block] = await Promise.all([sourceGas(req, prices), pins ? deps.blockNumber!(req.from.caip2).catch(() => null) : null]);
+    // A live round also reads the wallet's allowances to the asked venues' spenders (D55), alongside.
+    const askedVenues = providers.filter((p) => asked.includes(p.name));
+    const [approved, block] = await Promise.all([
+      r.mode === "live" ? approvalsInPlace(r.req, askedVenues) : undefined,
+      pins ? deps.blockNumber!(req.from.caip2).catch(() => null) : null,
+    ]);
+    const gas = await sourceGas(req, prices, approved);
     if (!live()) return null;
     const native = sourceNative(req, prices);
     const roundParams: QuoteParams = block ? {...params, blockNumber: block} : params;
@@ -410,7 +461,8 @@ export function createQuoteEngine(deps: QuoteEngineDeps): QuoteEngine {
     const all = router();
     if (!all.hasProvider(provider)) return {route: null, reason: "Not available in this browser right now"};
     const one = all.only(provider);
-    const gas = await sourceGas(req, prices);
+    const venue = deps.providers().find((p) => p.name === provider);
+    const gas = await sourceGas(req, prices, venue ? await approvalsInPlace(req, [venue]) : undefined);
     const native = sourceNative(req, prices);
     // A venue with several routes is asked for the reviewed one by its routeId (the router then calls getQuote with
     // it): never its list, whose best — CCTP's Standard, free — would replace the Fast the user picked (D47).
@@ -507,6 +559,36 @@ async function evmBlockNumber(caip2: string): Promise<string | null> {
   }
 }
 
+const ALLOWANCE_TIMEOUT_MS = 1_500;
+
+/** One multicall of allowance(owner, spender) per spender over the catalog's public client; only the answers that came back. */
+async function evmAllowances(caip2: string, token: string, owner: string, spenders: readonly string[]): Promise<ReadonlyMap<string, bigint>> {
+  const out = new Map<string, bigint>();
+  const chain = chainByCaip2(caip2);
+  if (!caip2.startsWith("eip155:") || !chain || !spenders.length) return out;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const res = await Promise.race([
+      publicClient(Number(caip2.slice("eip155:".length))).multicall({
+        contracts: spenders.map((s) => ({address: token as Address, abi: erc20Abi, functionName: "allowance", args: [owner as Address, s as Address]}) as const),
+        allowFailure: true,
+        multicallAddress: multicallAddress(chain.slug),
+      }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("timeout")), ALLOWANCE_TIMEOUT_MS);
+      }),
+    ]);
+    res.forEach((r, i) => {
+      if (r.status === "success" && typeof r.result === "bigint") out.set(spenders[i]!.toLowerCase(), r.result);
+    });
+  } catch {
+    // unknown: every route keeps its approval
+  } finally {
+    clearTimeout(timer);
+  }
+  return out;
+}
+
 let registry: CrossChainProvider[] | null = null;
 
 /** Every enabled provider, built once per page from runtime config (D2). */
@@ -518,6 +600,7 @@ const engine = createQuoteEngine({
   providers: appProviders,
   gasPrice: evmGasPrice,
   blockNumber: evmBlockNumber,
+  allowances: evmAllowances,
   loading: lazyLoads,
   // Standard's proxy, read per preview round (config/standard.ts): never in Public, Custom or a build without the API.
   proxy: {settled: proxySettled, live: proxyVenueLive, keyedOnly},

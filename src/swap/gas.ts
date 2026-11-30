@@ -16,8 +16,10 @@
  *     "gas ≤ $x"); the review's native-balance check keeps reserving it.
  *
  * A deposit-address route is a plain transfer; a token source that names a
- * spender adds an approval to both. Non-EVM sources pay cents — counted as 0
- * so they still rank on price. Pure — unit-tested in gas.test.ts.
+ * spender adds an approval to both — unless that approval is already in place
+ * (`approved`, D55: the allowance read for the round covers it under the
+ * approval policy). Non-EVM sources pay cents — counted as 0 so they still
+ * rank on price. Pure — unit-tested in gas.test.ts.
  */
 
 /** approve(spender, amount) on a typical ERC-20 (USDT's reset-to-0 is a second one, not counted). */
@@ -31,6 +33,7 @@ export const GAS_ESTIMATE_MIN = 21_000n;
 export const GAS_ESTIMATE_MAX = 3_000_000n;
 
 export interface QuoteGasLike {
+  provider?: string;
   txRequest?: {gasLimit?: string; approvalAddress?: string; to?: string} | undefined;
   /** swap2-core 0.17.0: the user signs the source leg and a solver sends it (a CoW order): no swap gas. */
   gasless?: boolean;
@@ -42,20 +45,20 @@ export interface QuoteGasLike {
 }
 
 /** The approval a token source adds, when the route names a spender (a dry quote may name it in providerData: KyberSwap's, D52). */
-function approvalGas(q: QuoteGasLike, sourceIsToken: boolean): bigint {
-  return sourceIsToken && (q.txRequest?.approvalAddress ?? q.providerData?.approvalAddress) ? APPROVE_GAS : 0n;
+function approvalGas(q: QuoteGasLike, sourceIsToken: boolean, approved: boolean): bigint {
+  return sourceIsToken && !approved && (q.txRequest?.approvalAddress ?? q.providerData?.approvalAddress) ? APPROVE_GAS : 0n;
 }
 
 /**
  * Gas units the route's source transactions take at most (approval included when the route names a spender). A
  * gasless order (CoW, D48) costs the user nothing but its approval, which a permit the token offers spares too.
  */
-export function routeGasUnits(q: QuoteGasLike, sourceIsToken: boolean): bigint {
+export function routeGasUnits(q: QuoteGasLike, sourceIsToken: boolean, approved = false): bigint {
   const t = q.txRequest;
   if (q.gasless && !t) return sourceIsToken && q.providerData?.permit !== "offered" ? APPROVE_GAS : 0n;
   const limit = t?.gasLimit && /^\d+$/.test(t.gasLimit) ? BigInt(t.gasLimit) : null;
   const main = limit ?? (t?.to ? CALL_GAS : sourceIsToken ? TOKEN_TRANSFER_GAS : NATIVE_TRANSFER_GAS);
-  return main + approvalGas(q, sourceIsToken);
+  return main + approvalGas(q, sourceIsToken, approved);
 }
 
 /** The quote's own gas estimate in units, held to [GAS_ESTIMATE_MIN, GAS_ESTIMATE_MAX]; null when it states none usable. */
@@ -69,10 +72,10 @@ export function statedGas(q: QuoteGasLike): bigint | null {
 }
 
 /** Gas units the route's source transactions are expected to use: the stated estimate (+ approval), else the bound. */
-export function routeGasExpected(q: QuoteGasLike, sourceIsToken: boolean): bigint {
-  if (q.gasless && !q.txRequest) return routeGasUnits(q, sourceIsToken);
+export function routeGasExpected(q: QuoteGasLike, sourceIsToken: boolean, approved = false): bigint {
+  if (q.gasless && !q.txRequest) return routeGasUnits(q, sourceIsToken, approved);
   const stated = statedGas(q);
-  return stated === null ? routeGasUnits(q, sourceIsToken) : stated + approvalGas(q, sourceIsToken);
+  return stated === null ? routeGasUnits(q, sourceIsToken, approved) : stated + approvalGas(q, sourceIsToken, approved);
 }
 
 /** Gas units × gas price (wei) in USD at the native coin's price. */
@@ -81,10 +84,14 @@ export function gasCostUsd(units: bigint, gasPriceWei: bigint, nativeUsd: number
   return (Number(wei) / 10 ** nativeDecimals) * nativeUsd;
 }
 
-/** USD per quote: called, the expected cost (the auction's term, the row's "gas ~$x"); `.bound`, the most it can cost. */
+/**
+ * USD per quote: called, the expected cost (the auction's term, the row's "gas ~$x"); `.bound`, the most it can cost;
+ * `.approved`, whether the quote's approval is already in place (D55) — neither figure counts it then.
+ */
 export interface GasPricer {
   (q: QuoteGasLike): number;
   bound: (q: QuoteGasLike) => number;
+  approved?: (q: QuoteGasLike) => boolean;
 }
 
 /**
@@ -92,10 +99,17 @@ export interface GasPricer {
  * isn't EVM or the gas / native price is unknown (ranking then stays on price —
  * a null would make the router drop USD values for the whole list).
  */
-export function gasPricer(source: {evm: boolean; isToken: boolean}, gasPriceWei: bigint | null, nativeUsd: number | undefined): GasPricer {
-  const of = (units: (q: QuoteGasLike, isToken: boolean) => bigint) => (q: QuoteGasLike) =>
-    source.evm && gasPriceWei !== null && nativeUsd !== undefined && nativeUsd > 0 ? gasCostUsd(units(q, source.isToken), gasPriceWei, nativeUsd) : 0;
-  return Object.assign(of(routeGasExpected), {bound: of(routeGasUnits)});
+export function gasPricer(
+  source: {evm: boolean; isToken: boolean},
+  gasPriceWei: bigint | null,
+  nativeUsd: number | undefined,
+  approved?: (q: QuoteGasLike) => boolean,
+): GasPricer {
+  const of = (units: (q: QuoteGasLike, isToken: boolean, approved: boolean) => bigint) => (q: QuoteGasLike) =>
+    source.evm && gasPriceWei !== null && nativeUsd !== undefined && nativeUsd > 0
+      ? gasCostUsd(units(q, source.isToken, approved?.(q) ?? false), gasPriceWei, nativeUsd)
+      : 0;
+  return Object.assign(of(routeGasExpected), {bound: of(routeGasUnits), ...(approved ? {approved} : {})});
 }
 
 /**

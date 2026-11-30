@@ -20,7 +20,6 @@
  */
 import type {CrossChainRouter} from "@anywalletkit/protocol-swap2-router/router";
 import {RouterSwap2Protocol, type RouterSwap2Config} from "@anywalletkit/protocol-swap2-router/swap2/router";
-import type {CrossChainProvider} from "@anywalletkit/protocol-swap2-core/types";
 import type {Swap2ExecutionPlan, Swap2NativeFeeCeilingContext} from "@anywalletkit/protocol-swap2-core/swap2/base";
 import {ccAsset, ccAssetByToken, isTokenAddress} from "@anywalletkit/swap2-assets";
 import type {SwapToken} from "../contracts/domain";
@@ -37,6 +36,7 @@ import type {
 import {chainByCaip2Web, destTokenId, isAddressFor} from "../catalog";
 import {getRuntimeConfig} from "../config";
 import {appRouter} from "../swap";
+import {approvalPolicy, exactAllowanceOnlyOf} from "../swap/approvals";
 import {assertEoa, assertEvmWallet, evmEngineAccount, type EvmReads} from "./accounts/evm";
 import {gateAccount} from "./accounts/gated";
 import {assertNearAccount, nearEngineAccount, type NearReads} from "./accounts/near";
@@ -138,54 +138,8 @@ export function engineConfig(o: {
   };
 }
 
-/**
- * Venues an allowance above the input may be spent from (allowanceReuse "sufficient", D55): those whose own check of
- * the transaction they build binds what it pulls to exactly the input (swap2-core README "Approvals": with a larger
- * allowance, the token no longer caps the pull — the venue's check does). KyberSwap's owner-managed routers are held
- * to exact, revoked approvals by the module itself (`exactAllowanceOnly`) whatever this says.
- */
-export const APPROVAL_REUSE_VENUES: ReadonlySet<string> = new Set([
-  // Checked 2026-11-30 at each installed release: every one refuses a build that pulls other than the input.
-  "fynd", // checkFyndTransaction: the calldata spends exactly amountIn (TychoRouterV3)
-  "kyberswap", // the decoded amount and the input split equal amountIn; its generic-build routers stay exact anyway
-  "uniswap", // v3: one exactInput(Single) leg of amountIn; v4: the SwapProxy pulls exactly the input, exact SETTLE
-  "curve", // Router NG exchange sells exactly the input (selector pinned)
-  "balancer", // the Vault enforces limits = exactly the input; every hop sells it
-  "stargate", // sendToken re-encoded with amountLD = the input, byte-equal
-  "cctp", // depositForBurn burns exactly the input
-  "relay", // RelayDepository deposit of the input; the variant that takes the whole allowance is refused
-  "across", // SpokePool inputAmount = the input, depositor = the signer
-  "thorchain", // depositWithExpiry of sourceAmount to the pinned router
-]);
-
-/**
- * The venue holds its spender to exact, revoked approvals on this chain (swap2-core 0.18.0 `exactAllowanceOnly`:
- * KyberSwap's owner-managed routers) — read as the engine reads it: a throw, or any answer but `false`, is yes.
- */
-export function exactAllowanceOnlyOf(p: Pick<CrossChainProvider, "exactAllowanceOnly"> | undefined, chain: string): boolean {
-  if (!p?.exactAllowanceOnly) return false;
-  try {
-    return p.exactAllowanceOnly(chain) !== false;
-  } catch {
-    return true;
-  }
-}
-
-/**
- * This execution's approval policy (D55): the viewer's settings, only from a token on an EVM chain; reuse only through
- * a venue above, and neither option where the venue holds its spender to exact approvals (`exactOnly`) — the engine
- * would ignore them there, and the gate keeps its strict revoke-to-0 rule.
- */
-export function approvalPolicy(
-  settings: {reuse: boolean; keepUnspent: boolean},
-  provider: string,
-  from: Pick<SwapToken, "family" | "contract">,
-  exactOnly = false,
-  venues: ReadonlySet<string> = APPROVAL_REUSE_VENUES,
-): {reuseAllowance: boolean; keepUnspent: boolean} {
-  const evmToken = from.family === "evm" && from.contract !== null && !exactOnly;
-  return {reuseAllowance: evmToken && settings.reuse && venues.has(provider), keepUnspent: evmToken && settings.keepUnspent};
-}
+// The approval policy lives with the route list, which shows what a route will ask for (D55).
+export {APPROVAL_REUSE_VENUES, approvalPolicy, exactAllowanceOnlyOf} from "../swap/approvals";
 
 /**
  * USDT0's Legacy Mesh into Tron (owner's decision, 2026-11-13): its LayerZero fee (≈ 0.0053 ETH on 2026-11-12, sealed

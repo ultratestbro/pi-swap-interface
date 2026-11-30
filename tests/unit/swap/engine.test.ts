@@ -545,3 +545,43 @@ describe("one block per comparison round (swap2-core 0.18.0, D54)", () => {
     expect(uni.seen).toEqual([undefined]);
   });
 });
+
+describe("approvals already in place (D55): one allowance read per live round", () => {
+  const SPENDER = "0x00000000000000000000000000000000000000aa";
+  const token = USDT_ETH;
+  const withSpender = (name: string) => ({...venue(name, {min: "4990000", sameChain: true, spender: SPENDER, gasLimit: "200000"}), spenders: () => [SPENDER]});
+  const eth = {from: token, to: USDC_ETH};
+
+  it("reads the wallet's allowance to the asked venues' spenders and marks the covered route", async () => {
+    const allowances = vi.fn(async () => new Map([[SPENDER, 10n ** 12n]]));
+    const engine = createQuoteEngine({providers: () => [withSpender("fynd")], gasPrice: async () => 1_000_000_000n, allowances, approvalSettings: () => ({reuse: true, keepUnspent: false})});
+    const snap = await engine.quoteRoutes(live(eth), () => {}, {USDT: 1, USDC: 1, ETH: 2000});
+    expect(allowances).toHaveBeenCalledWith("eip155:1", token.contract, ME, [SPENDER]);
+    expect(snap?.routes[0]).toMatchObject({provider: "fynd", approvalInPlace: true});
+    // 200 000 gas at 1 gwei, $2 000 ETH: no approval on top.
+    expect(snap?.routes[0]?.gasUsd).toBeCloseTo(0.4, 6);
+  });
+
+  it("an allowance below the input, a failed read, or reuse off: the route keeps its approval", async () => {
+    for (const [allowances, reuse] of [
+      [async () => new Map([[SPENDER, 1n]]), true],
+      [async () => Promise.reject(new Error("rpc")), true],
+      [async () => new Map([[SPENDER, 10n ** 12n]]), false],
+    ] as const) {
+      const engine = createQuoteEngine({providers: () => [withSpender("fynd")], gasPrice: async () => 1_000_000_000n, allowances, approvalSettings: () => ({reuse, keepUnspent: false})});
+      const snap = await engine.quoteRoutes(live(eth), () => {}, {USDT: 1, USDC: 1, ETH: 2000});
+      expect(snap?.routes[0]?.approvalInPlace).toBeUndefined();
+      expect(snap?.routes[0]?.gasUsd).toBeCloseTo(0.51, 6);
+    }
+  });
+
+  it("no read for a preview round, a native source, or a venue that names no spender", async () => {
+    const allowances = vi.fn(async () => new Map<string, bigint>());
+    const engine = createQuoteEngine({providers: () => [withSpender("fynd")], gasPrice: async () => null, allowances});
+    await engine.quoteRoutes({mode: "preview", req: {...request(eth), recipient: undefined, refundAddress: undefined}} as never, () => {});
+    await engine.quoteRoutes(live({from: {...token, contract: null, symbol: "ETH"}, to: USDC_ETH}), () => {});
+    const plain = createQuoteEngine({providers: () => [venue("fynd", {min: "4990000", sameChain: true, spender: SPENDER})], gasPrice: async () => null, allowances});
+    await plain.quoteRoutes(live(eth), () => {});
+    expect(allowances).not.toHaveBeenCalled();
+  });
+});
