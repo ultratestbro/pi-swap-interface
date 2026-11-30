@@ -2104,6 +2104,22 @@ allowance, reviewed again against the user's terms (`requoted`, checkPlanBrowser
 2026-11-30 (keyless API, same minute): DRV → USDC +69 bps and KNC → USDC +1 763 bps through a limit order, each equal to
 KyberSwap's unfiltered answer; ETH, PEPE, AERO, VIRTUAL, BNB, CAKE pairs within ±0.3 bps.
 
+**D62 — A swap the wallet sent but didn't confirm is found on chain; Omniston's diagnostics are copyable
+(2026-11-30).** The owner's 87 USDT → TON through USDT0 from a wallet's in-app browser: the wallet broadcast the swap
+call (mined, delivered on TON four minutes later) but answered the page with an error, so D57 left it "Check your
+wallet" — no hash, no tracking, no swap report. Now, for the swap's own call only (never an approval), the EVM account
+reads the account's mined nonce and the head before asking the wallet; when the wallet's answer is such a maybe-sent
+error, `recoverSentTx` (accounts/recoverSend.ts) watches the nonce for up to 90 s (every 4 s), finds the block that
+mined each of the next few nonces by a binary search on `getTransactionCount` at a block, and adopts the account's
+transaction there only if its target, calldata and value are exactly what was asked. The engine then gets that hash
+as if the wallet had returned it and tracks the swap as usual. No match in time, another transaction, or a failed
+read: "Check your wallet" as before. Nothing is ever sent by the search.
+The same day an Omniston escrow from Ethereum to TON (1 000 USDT, the first live one from the web) was cancelled by
+its resolver at the source's cancellation time (~4 min) and refunded in full; nothing reached TON. The HTLC delivers
+only once this page discloses its secret, and why it didn't was only in the page's console. The trace and the
+validators' refusals now go to `swap/omnistonTrace.ts` (200 lines, outside the lazy Omniston chunk, no secrets), and an
+Omniston swap's status screen offers "Copy diagnostics": the record's id, status, times and source tx, then that trace.
+
 ## 5. Conventions
 
 - **TypeScript**: strict, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` (use `import type`). Named exports

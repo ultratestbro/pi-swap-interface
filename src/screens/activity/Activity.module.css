@@ -143,3 +143,11 @@
   padding: 12px 4px;
   line-height: 19px;
 }
+
+/* Omniston's "Copy diagnostics" (D62): a quiet line, the chip at its end. */
+.diagnostics {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}

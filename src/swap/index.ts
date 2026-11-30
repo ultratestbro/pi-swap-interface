@@ -78,3 +78,4 @@ export {
   slippageLabel,
 } from "./math";
 export {swapRecipient} from "./recipient";
+export {omnistonDiagnostics} from "./omnistonTrace";

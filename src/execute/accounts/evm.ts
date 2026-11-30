@@ -14,6 +14,7 @@ import type {TokenInfo} from "@anywalletkit/core";
 import type {EvmSourceSigner, EvmTransport} from "../../contracts/execution";
 import {answered, isWalletRejection, refusal} from "../errors";
 import {readApprove} from "../gate";
+import {recoverSentTx, type NonceReads} from "./recoverSend";
 
 /** A transaction exactly as the engine hands it to the account (approve, main call, claim). */
 export interface EngineEvmTx {
@@ -186,7 +187,10 @@ export const RECHECKS = 2;
  * nodes lag), and the engine refuses at once and revokes the approval it just paid for. A revert that stands is
  * refused as before; nothing is ever sent on a retry.
  */
-export function evmEngineAccount(signer: EvmSourceSigner, opts: {reads?: EvmReads; recheckMs?: number} = {}): EvmEngineAccount {
+export function evmEngineAccount(
+  signer: EvmSourceSigner,
+  opts: {reads?: EvmReads; recheckMs?: number; recover?: {budgetMs?: number; pollMs?: number}} = {},
+): EvmEngineAccount {
   const owner = getAddress(signer.owner);
   const chainId = signer.chain.id;
   const reads = opts.reads ?? evmReads(signer);
@@ -227,6 +231,16 @@ export function evmEngineAccount(signer: EvmSourceSigner, opts: {reads?: EvmRead
       // Parity with wallet-evm: refuse a transaction that reverts in eth_call. A transport failure is not a refusal (the wallet simulates too).
       const sim = await simulate(tx);
       if (sim && !sim.ok) throw refusal(`The transaction would fail on-chain (${sim.reason.slice(0, 120)}) — nothing was sent.`);
+      // The swap's own call: the account's mined nonce and the head now, to find it on chain if the wallet sends it
+      // but answers with an error (D62). A read that fails only loses that search.
+      const swapCall = readApprove(tx.data) === null;
+      const pub = signer.pub as unknown as NonceReads;
+      const before = swapCall
+        ? await (async () => {
+            const [nonce, block] = await Promise.all([pub.getTransactionCount({address: owner, blockTag: "latest"}), pub.getBlockNumber()]);
+            return {nonce, block};
+          })().catch(() => null)
+        : null;
       try {
         const hash = await wallet.sendTransaction({
           account: owner,
@@ -241,7 +255,14 @@ export function evmEngineAccount(signer: EvmSourceSigner, opts: {reads?: EvmRead
         const normalized = normalizeWalletError(e, signer.transport);
         // The swap's own call (anything but an approve) came back with an error that proves nothing: the wallet had it
         // and may have broadcast it — tracked as maybe sent, never "not swapped" (D57). An approval keeps the old rule.
-        throw readApprove(tx.data) === null ? unsureSwapSend(normalized) : normalized;
+        if (!swapCall) throw normalized;
+        const unsure = unsureSwapSend(normalized);
+        // D62: maybe sent — look for exactly this call mined from this account before saying "Check your wallet".
+        if (before && (unsure as {maybeSent?: unknown}).maybeSent === true) {
+          const hash = await recoverSentTx(pub, owner, tx, before, opts.recover);
+          if (hash) return {hash, fee: 0n};
+        }
+        throw unsure;
       }
     },
     async waitForTransaction(hash) {

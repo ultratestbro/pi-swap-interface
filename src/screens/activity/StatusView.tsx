@@ -12,10 +12,10 @@ import type {ReviewRow} from "../../contracts/ui";
 import type {WalletFamily, WalletsApi} from "../../contracts/wallets";
 import {usePorts} from "../../config";
 import {chainByCaip2Web, formatAmount, shortAddress, txUrl} from "../../catalog";
-import {routeName} from "../../swap";
+import {omnistonDiagnostics, routeName} from "../../swap";
 import {endedAtSource, isFinal, isLocalId, isUntrackedMaybeSent, statusView, swapSteps} from "../../activity";
 import {swapErrorText} from "../../execute";
-import {Button, LinkButton, ProviderLogo, SheetHeader, SwapSteps, Tag, Text, TxReviewCard} from "../../ui";
+import {Button, CopyButton, LinkButton, ProviderLogo, SheetHeader, SwapSteps, Tag, Text, TxReviewCard} from "../../ui";
 import {DepositDetails} from "../review/DepositPanel";
 import {TONE_COLOR, walletFamilyOf} from "../labels";
 import s from "./Activity.module.css";
@@ -226,6 +226,15 @@ export function StatusView({id, wallets, onClose, onBack, onTryAgain, onConnect}
             </Text>
             <Button block kind="secondary" height={48} title="Mark as not sent" onClick={() => ports.activity.markNotSent(r.id)} data-testid="swap-mark-not-sent" />
           </>
+        ) : null}
+        {/* Omniston's HTLC delivers only once this page discloses its secret: what the page saw, for support (D62). */}
+        {r.provider === "omniston" ? (
+          <div className={s.diagnostics}>
+            <Text variant="meta" color="var(--dim)">
+              Something off? Copy what this page saw and send it to cp0x.
+            </Text>
+            <CopyButton value={omnistonDiagnostics(r)} label="Copy diagnostics" aria-label="Copy Omniston diagnostics" data-testid="swap-copy-diagnostics" />
+          </div>
         ) : null}
         {/* The rest two to a row, so the view fits (D34): Refresh beside the one explorer link (a real link in the
             button's look), else beside Done; two links share a row; an odd one out — Done, mostly — spans it. */}
