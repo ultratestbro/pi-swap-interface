@@ -129,6 +129,7 @@ export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {
   pacing: {symbiosisGapMs: 1100, jupiterGapMs: 2100, cowGapMs: 1100},
   // Five preview rounds at once, then one per 20 s per tab (D29): typing pauses, a few refreshes, never a poll.
   preview: {enabled: true, roundsBurst: 5, roundRefillMs: 20_000},
+  approvals: {reuse: true, keepUnspent: false},
   walletConnect: {projectId: ""},
   prices: {defillama: "https://coins.llama.fi", coingecko: "https://api.coingecko.com/api/v3"},
 };

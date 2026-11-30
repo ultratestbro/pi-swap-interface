@@ -34,6 +34,7 @@ import type {
   TronSourceSigner,
 } from "../contracts/execution";
 import {chainByCaip2Web, destTokenId, isAddressFor} from "../catalog";
+import {getRuntimeConfig} from "../config";
 import {appRouter} from "../swap";
 import {assertEoa, assertEvmWallet, evmEngineAccount, type EvmReads} from "./accounts/evm";
 import {gateAccount} from "./accounts/gated";
@@ -46,6 +47,7 @@ import {refusal} from "./errors";
 import {
   checkPlanBrowser,
   createSwapGate,
+  reusedAllowanceProblem,
   executionConstraints,
   planWrites,
   type Revoke,
@@ -87,6 +89,8 @@ export interface ExecuteDeps {
   tonAccount?: TonAccountDeps;
   /** NEAR reads (the account's NEAR, a token's storage registration); default the signer's NEAR RPCs. */
   nearReads?: (signer: NearSourceSigner) => NearReads;
+  /** The viewer's approval settings (D55); default the runtime config's `approvals`. */
+  approvals?: {reuse: boolean; keepUnspent: boolean};
 }
 
 /**
@@ -109,6 +113,13 @@ export function engineConfig(o: {
    * the account's getTokenInfo and refuses ours if they differ.
    */
   unlisted?: boolean;
+  /**
+   * swap2-core 0.18.0 (D55), set only when on — without them the engine makes 0.17.0's calls. `reuseAllowance`:
+   * `allowanceReuse: "sufficient"` (an allowance already covering the input is spent from, never lowered or revoked);
+   * `keepUnspent`: `revokeUnspentApproval: false` (an approval this execution granted and didn't spend stays).
+   */
+  reuseAllowance?: boolean;
+  keepUnspent?: boolean;
 }): RouterSwap2Config {
   return {
     fromChain: o.fromChain,
@@ -119,7 +130,40 @@ export function engineConfig(o: {
     ...(o.routeId !== undefined ? {routeId: o.routeId} : {}),
     ...(o.decodeTonBody ? {decodeTonBody: o.decodeTonBody, tonGasCeiling: TON_BODY_GAS} : {}),
     ...(o.unlisted ? {allowUnlistedTokens: true} : {}),
+    ...(o.reuseAllowance ? {allowanceReuse: "sufficient" as const} : {}),
+    ...(o.keepUnspent ? {revokeUnspentApproval: false} : {}),
   };
+}
+
+/**
+ * Venues an allowance above the input may be spent from (allowanceReuse "sufficient", D55): those whose own check of
+ * the transaction they build binds what it pulls to exactly the input (swap2-core README "Approvals": with a larger
+ * allowance, the token no longer caps the pull — the venue's check does). KyberSwap's owner-managed routers are held
+ * to exact, revoked approvals by the module itself (`exactAllowanceOnly`) whatever this says.
+ */
+export const APPROVAL_REUSE_VENUES: ReadonlySet<string> = new Set([
+  // Checked 2026-11-30 at each installed release: every one refuses a build that pulls other than the input.
+  "fynd", // checkFyndTransaction: the calldata spends exactly amountIn (TychoRouterV3)
+  "kyberswap", // the decoded amount and the input split equal amountIn; its generic-build routers stay exact anyway
+  "lifi", // checkSteps: the first step and the deposit steps at most the input (the Diamond)
+  "uniswap", // v3: one exactInput(Single) leg of amountIn; v4: the SwapProxy pulls exactly the input, exact SETTLE
+  "curve", // Router NG exchange sells exactly the input (selector pinned)
+  "balancer", // the Vault enforces limits = exactly the input; every hop sells it
+  "stargate", // sendToken re-encoded with amountLD = the input, byte-equal
+  "cctp", // depositForBurn burns exactly the input
+  "relay", // RelayDepository deposit of the input; the variant that takes the whole allowance is refused
+  "across", // SpokePool inputAmount = the input, depositor = the signer
+  "thorchain", // depositWithExpiry of sourceAmount to the pinned router
+]);
+
+/** This execution's approval policy (D55): the viewer's settings, reuse only from a token on an EVM chain through a venue above. */
+export function approvalPolicy(
+  settings: {reuse: boolean; keepUnspent: boolean},
+  provider: string,
+  from: Pick<SwapToken, "family" | "contract">,
+): {reuseAllowance: boolean; keepUnspent: boolean} {
+  const evmToken = from.family === "evm" && from.contract !== null;
+  return {reuseAllowance: evmToken && settings.reuse && APPROVAL_REUSE_VENUES.has(provider), keepUnspent: evmToken && settings.keepUnspent};
 }
 
 /**
@@ -215,16 +259,20 @@ export async function executeSwap(input: ExecuteSwapInput, deps: ExecuteDeps = {
     const tonBody = input.signer.family === "ton" ? (await import("./tonGate")).captureTonBody() : undefined;
 
     const rule = (deps.venueRule ?? venueRule)(reviewed.provider);
+    const policy = approvalPolicy(deps.approvals ?? getRuntimeConfig().approvals, reviewed.provider, from);
     const tron = (deps.tronRule ?? tronRule)(reviewed.provider);
     let depositTo: string | undefined;
     let revokes: Revoke[] = [];
     const arm = async (plan: Swap2ExecutionPlan) => {
       // The BoC the plan carries, read once: the plan check, the venue's binding and the armed write all see these bytes.
       const boc = tonBody?.boc();
-      const why = checkPlanBrowser(plan, reviewed, rule, tron, tonBody) ?? (await checkTonCallBinding(plan, reviewed, boc));
+      const why =
+        checkPlanBrowser(plan, reviewed, rule, tron, tonBody) ??
+        reusedAllowanceProblem(plan, reviewed, policy.reuseAllowance, rule) ??
+        (await checkTonCallBinding(plan, reviewed, boc));
       if (why) throw new SwapReviewMismatch(why);
       if (tonBody?.boc() !== boc) throw new SwapReviewMismatch("the TON contract call's body changed while it was checked");
-      const planned = planWrites(plan, boc, reviewed);
+      const planned = planWrites(plan, boc, reviewed, {restore: policy.reuseAllowance});
       const s = plan.source;
       depositTo = s.kind === "call" ? s.to : s.kind === "token-transfer" ? s.recipient : undefined;
       // The re-quote pass spends the allowance the first pass granted: its revoke stays armed.
@@ -242,6 +290,8 @@ export async function executeSwap(input: ExecuteSwapInput, deps: ExecuteDeps = {
         ...(input.onPhase ? {onExecutionPhase: input.onPhase} : {}),
         ...(tonBody ? {decodeTonBody: tonBody.decodeTonBody} : {}),
         ...(from.imported || to.imported ? {unlisted: true} : {}),
+        ...(policy.reuseAllowance ? {reuseAllowance: true} : {}),
+        ...(policy.keepUnspent ? {keepUnspent: true} : {}),
       }),
     );
     try {

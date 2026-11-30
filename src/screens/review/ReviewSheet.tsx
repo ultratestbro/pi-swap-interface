@@ -32,6 +32,7 @@ import {amountText} from "../labels";
 import {useNow} from "../useNow";
 import {DepositPanel} from "./DepositPanel";
 import {paysToOwn, reviewRows} from "./rows";
+import {useApprovalInPlace} from "./approvalInPlace";
 import s from "./Review.module.css";
 
 /**
@@ -116,6 +117,7 @@ export function ReviewSheet({open, draft, tokens, wallets, slippage, onClose, on
   const native = chain?.native;
   const route = phase.step === "executing" || phase.step === "issuing" || phase.step === "deposit" ? phase.route : requote.route;
   const stale = phase.step === "review" && !!route && isStale(route, now);
+  const approved = useApprovalInPlace(req, route ?? null);
   const nativePrice = tokens.byKey.get(`${from.chain}:native`)?.priceUsd ?? (native ? tokens.prices[native.symbol] : undefined);
   // An EVM native with no price has no fee budget — such a swap isn't signed (execute swapFeeCap).
   const uncapped =
@@ -312,6 +314,7 @@ export function ReviewSheet({open, draft, tokens, wallets, slippage, onClose, on
     body = (
       <ReviewBody
         draft={draft}
+        approved={approved}
         from={from}
         native={native}
         slippage={slippage}
@@ -368,6 +371,8 @@ function ImportedNotes({tokens}: {tokens: readonly SwapDraft["req"]["from"][]}) 
 
 interface ReviewBodyProps {
   draft: SwapDraft;
+  /** An allowance already in place the swap spends from with no approval (D55). */
+  approved: bigint | null;
   from: SwapDraft["req"]["from"];
   native: {symbol: string; decimals: number} | undefined;
   slippage: string;
@@ -396,7 +401,7 @@ interface ReviewBodyProps {
 const EXECUTING_ROWS: ReadonlySet<string> = new Set(["swap-review-pay", "swap-review-receive", "swap-review-min", "swap-review-route"]);
 
 /** The review phase: headline, rows, warnings, fine print, Confirm (or "Get deposit address"); while executing, the steps. */
-function ReviewBody({draft, from, native, slippage, route, gone, failed, problem, executing, record, leave, issuing, now, onConfirm, onClose, onLeave}: ReviewBodyProps) {
+function ReviewBody({draft, approved, from, native, slippage, route, gone, failed, problem, executing, record, leave, issuing, now, onConfirm, onClose, onLeave}: ReviewBodyProps) {
   const {req} = draft;
   const to = req.to;
   const qr = from.payMode === "deposit";
@@ -427,7 +432,7 @@ function ReviewBody({draft, from, native, slippage, route, gone, failed, problem
       {route ? (
         // Once confirmed, the card keeps what is being swapped, at what price and through whom; the rest was reviewed,
         // and the steps and Confirm must stay on screen with the swap's terms above them (web, D37).
-        <TxReviewCard compact rows={executing ? reviewRows({req, route, from, to, native, slippage}).filter((r) => r.testId !== undefined && EXECUTING_ROWS.has(r.testId)) : reviewRows({req, route, from, to, native, slippage})} />
+        <TxReviewCard compact rows={executing ? reviewRows({req, route, from, to, native, slippage, approved}).filter((r) => r.testId !== undefined && EXECUTING_ROWS.has(r.testId)) : reviewRows({req, route, from, to, native, slippage, approved})} />
       ) : gone ? null : (
         <ReviewSkeleton label="Getting a fresh quote…" />
       )}

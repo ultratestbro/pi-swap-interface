@@ -9,6 +9,13 @@ import {getRuntimeConfig, isSharedOriginPath, loadRuntimeConfig, savedOverrides,
 import {USER_SETTINGS_KEY, readUserSettings, writeUserSettings} from "../../../src/config/userSettings";
 
 describe("parseRuntimeConfig", () => {
+  it("approvals (D55): reuse on and keepUnspent off by default; booleans only", () => {
+    expect(parseRuntimeConfig({}).config.approvals).toEqual({reuse: true, keepUnspent: false});
+    expect(parseRuntimeConfig({approvals: {reuse: false, keepUnspent: true}}).config.approvals).toEqual({reuse: false, keepUnspent: true});
+    const bad = parseRuntimeConfig({approvals: {reuse: "no", other: true}} as never);
+    expect(bad.config.approvals).toEqual({reuse: true, keepUnspent: false});
+    expect(bad.warnings.join("\n")).toMatch(/approvals\.reuse.*boolean[\s\S]*approvals\.other/);
+  });
   it("returns the defaults for an empty file", () => {
     const {config, warnings} = parseRuntimeConfig({});
     expect(config).toEqual(DEFAULT_RUNTIME_CONFIG);

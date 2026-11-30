@@ -80,6 +80,13 @@ export interface RuntimeConfig {
    * turn it off. Each tab spends one of `roundsBurst` preview rounds per quote, one back every `roundRefillMs`.
    */
   preview: {enabled: boolean; roundsBurst: number; roundRefillMs: number};
+  /**
+   * ERC-20 approvals around a swap (swap2-core 0.18.0, D55). `reuse`: a venue whose own check binds the input
+   * (APPROVAL_REUSE_VENUES) spends from an allowance already at or above the input instead of approving the input again
+   * (which lowered it). `keepUnspent`: an approval this swap granted and didn't spend (the swap didn't go out) is left
+   * in place instead of revoked. KyberSwap's owner-managed routers keep exact, revoked approvals whatever these say.
+   */
+  approvals: {reuse: boolean; keepUnspent: boolean};
   /** WalletConnect Cloud project id (public by design). "" hides WalletConnect. */
   walletConnect: {projectId: string};
   /** Price API bases (keyless): DefiLlama primary, CoinGecko fallback. */

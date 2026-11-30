@@ -104,6 +104,10 @@
     "roundsBurst": 5,
     "roundRefillMs": 20000
   },
+  "approvals": {
+    "reuse": true,
+    "keepUnspent": false
+  },
   "walletConnect": {
     "projectId": ""
   },
