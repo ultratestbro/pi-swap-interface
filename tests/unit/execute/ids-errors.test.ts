@@ -8,9 +8,10 @@ import {
   Swap2MaybeSentError,
   Swap2QuoteError,
   Swap2ValidationError,
+  refusal,
 } from "@anywalletkit/protocol-swap2-core/errors";
 import type {CrossChainProvider, IntentRef} from "@anywalletkit/protocol-swap2-core/types";
-import {answered, isWalletRejection, maybeSent, swapErrorText, swapFailureExpected, WALLET_DECLINED_TEXT} from "../../../src/execute/errors";
+import {answered, isWalletRejection, maybeSent, QUOTE_EXPIRED_TEXT, swapErrorText, swapFailureExpected, WALLET_DECLINED_TEXT} from "../../../src/execute/errors";
 import {SwapGateRefusal, SwapReviewMismatch} from "../../../src/execute/gate";
 import {decodeSwapId, encodeSwapId} from "../../../src/execute/ids";
 
@@ -75,6 +76,11 @@ describe("swapErrorText (D25 order)", () => {
       "The route is no longer available (lifi: returned no quote). Refresh and pick a route again.",
     );
     expect(swapErrorText(new Error("swap2: quote expired"), "ETH")).toBe("The quote expired before signing — nothing was swapped. Review it again.");
+    // KyberSwap 0.3.0's limit order gone by the pre-signing simulation (D61): the venue's quote_expired, in any wrapper.
+    const taken = refusal("quote_expired", "kyberswap: the limit order in this route no longer fills (expired or taken). Nothing was sent; refresh the quote.");
+    expect(swapErrorText(taken, "ETH")).toBe(QUOTE_EXPIRED_TEXT);
+    expect(swapErrorText(new Error("swap2: preflight refused", {cause: taken}), "ETH")).toBe(QUOTE_EXPIRED_TEXT);
+    expect(swapFailureExpected(taken)).toBe(true);
     expect(swapErrorText(new Swap2ValidationError("swap2: quote calldata pulls the source token with transferFrom — refused"), "ETH")).toMatch(/^This route was refused for safety \(quote calldata pulls/);
     expect(swapErrorText(new Error("swap2: account is bound to 1, but fromChain is eip155:8453"), "ETH")).toMatch(/wallet is on another network/);
     expect(swapErrorText(new Error("swap: something odd\nstack"), "ETH")).toBe("something odd");

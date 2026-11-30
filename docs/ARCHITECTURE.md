@@ -2085,6 +2085,25 @@ shows "approved" instead of "approval", and neither gas figure counts the approv
 picked venue's the same way. Previews (no owner), native and deposit sources read nothing; a failed or late read
 leaves every route with its approval. The policy moved to `swap/approvals.ts`; `execute.ts` re-exports it.
 
+**D61 — KyberSwap's limit orders, behind cp0x's server flag (2026-11-30).** protocol-swap2-kyberswap 0.2.0 asked
+`/routes` with `excludeRFQSources=true`, which leaves out KyberSwap's own limit orders (`kyberswap-limit-order-v2`)
+together with the RFQ makers — the owner's 0.17 % gap on 64 000 DRV → USDC against another KyberSwap interface. 0.3.0
+splits them (`rfq`, `limitOrders`, each `"exclude" | "include"`, both excluded by default: the 0.2.0 request byte for
+byte). Standard pages include limit orders while cp0x's `/health` says `kyberswapLimitOrders: true` (the server's
+`KYBERSWAP_LIMIT_ORDERS=1`, read only while the venue is served); RFQ makers stay out — their firm quotes measured to
+outlive neither a review nor an approval. The provider is built before health answers (D9), so providers.ts builds the
+module twice (with and without) and `either()` sends every call to the copy the flag picks; the slot is live only after
+health answers, so a page asks one way for its whole life, quote and execution alike. Switching the env off and
+redeploying the API takes effect on the next page load. Public and Custom pages (KyberSwap's keyless API) keep 0.2.0's
+request. The proxy needs no change: it already takes `excludedSources` (the chain's RFQ sources by name). A route with
+a limit-order hop (`providerData.offchain`) lives 30 s at most, which is the module's quote life anyway; the list's meta
+says "limit order" and the review "via a KyberSwap limit order". An order taken before signing fails the pre-signing
+simulation as `quote_expired`: errors.ts says "The quote expired before signing — nothing was swapped" and the review's
+button reads "Refresh quote". An approval mined after the quote ran out gets the engine's one re-quote on the same
+allowance, reviewed again against the user's terms (`requoted`, checkPlanBrowser) as before. Measured read-only on
+2026-11-30 (keyless API, same minute): DRV → USDC +69 bps and KNC → USDC +1 763 bps through a limit order, each equal to
+KyberSwap's unfiltered answer; ETH, PEPE, AERO, VIRTUAL, BNB, CAKE pairs within ±0.3 bps.
+
 ## 5. Conventions
 
 - **TypeScript**: strict, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` (use `import type`). Named exports

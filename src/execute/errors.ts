@@ -69,6 +69,9 @@ function shortError(e: unknown): string {
   return msg.split("\n")[0]!.trim() || "Unknown error";
 }
 
+/** An expired quote, in the user's words; the review's button then reads "Refresh quote" (it asks again). */
+export const QUOTE_EXPIRED_TEXT = "The quote expired before signing — nothing was swapped. Review it again.";
+
 /** One line for a failed swap or claim, in the order D25 fixes (then the engine's own refusals). Nothing here carries a secret. */
 export function swapErrorText(e: unknown, nativeSymbol: string): string {
   const msg = shortError(e).replace(/^swap2?: /, "");
@@ -91,7 +94,9 @@ export function swapErrorText(e: unknown, nativeSymbol: string): string {
     const detail = msg.split(" :: ")[1];
     return `The route is no longer available${detail ? ` (${detail.slice(0, 160)})` : ""}. Refresh and pick a route again.`;
   }
-  if (/quote expired/i.test(msg)) return "The quote expired before signing — nothing was swapped. Review it again.";
+  // The venue's own `quote_expired` too: KyberSwap's limit order taken or expired by the pre-signing simulation (D61),
+  // "the limit order in this route no longer fills" — nothing sent, a fresh quote is the answer.
+  if (/quote expired/i.test(msg) || refusalOf(e)?.reason === "quote_expired") return QUOTE_EXPIRED_TEXT;
   // An imported token (D39) whose decimals on-chain differ from the ones read when it was imported.
   if (/fromTokenDecimals \d+ does not match|destDecimals \d+ do not match toTokenDecimals/.test(msg))
     return "This token's decimals on-chain don't match the ones read when it was imported — nothing was signed. Remove it and import it again.";
@@ -106,6 +111,7 @@ export function swapErrorText(e: unknown, nativeSymbol: string): string {
 export function swapFailureExpected(e: unknown): boolean {
   if (isFeeCapRefusal(e) || isWalletRejection(e) || e instanceof Swap2InsufficientGasError || e instanceof Swap2InFlightError) return true;
   if (e instanceof SwapReviewMismatch || e instanceof SwapGateRefusal) return false;
+  if (refusalOf(e)?.reason === "quote_expired") return true;
   return /no route available|quote expired|minAmountOut|below the (requested|caller)|floor|exceeds the balance of the account|insufficient funds/i.test(shortError(e));
 }
 

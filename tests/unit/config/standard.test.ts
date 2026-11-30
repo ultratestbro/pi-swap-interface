@@ -66,7 +66,11 @@ describe("the health answer", () => {
       rpc: {configured: true, chains: ["1", "solana"]},
       thornode: true,
       etherscan: false,
+      kyberswapLimitOrders: false,
     });
+    // KyberSwap's limit orders (D61) only when the server says exactly true; an older server says nothing: off.
+    expect(parseHealth({venues: {}, rpc: {configured: false, chains: []}, kyberswapLimitOrders: true})?.kyberswapLimitOrders).toBe(true);
+    expect(parseHealth({venues: {}, rpc: {configured: false, chains: []}, kyberswapLimitOrders: "1"})?.kyberswapLimitOrders).toBe(false);
     // An older server has no thornode field: off. The Etherscan slot (D46) only while keyed.
     expect(parseHealth({venues: {}, rpc: {configured: false, chains: []}})?.thornode).toBe(false);
     expect(parseHealth({venues: {etherscan: "keyed"}, rpc: {configured: false, chains: []}})?.etherscan).toBe(true);

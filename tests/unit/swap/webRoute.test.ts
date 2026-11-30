@@ -147,3 +147,16 @@ describe("approval spender the dry quote leaves unnamed", () => {
     expect(toRouteView(q("chainflip", "1"), {chain: "tron:728126428", isToken: true}).approvalSpender).toBeNull();
   });
 });
+
+describe("KyberSwap's limit orders (D61)", () => {
+  it("a route with a limit-order hop is marked, in the list's meta too; RFQ alone or none is not", () => {
+    const lo = toWebRoute(q("kyberswap", "10", {providerData: {offchain: "limit-order"}}));
+    expect(lo.limitOrder).toBe(true);
+    expect(routeMeta(lo)).toMatch(/limit order$/);
+    expect(toWebRoute(q("kyberswap", "10", {providerData: {offchain: "rfq,limit-order"}})).limitOrder).toBe(true);
+    expect(toWebRoute(q("kyberswap", "10", {providerData: {offchain: "rfq"}})).limitOrder).toBeUndefined();
+    expect(toWebRoute(q("kyberswap", "10")).limitOrder).toBeUndefined();
+    expect(routeMeta(toWebRoute(q("kyberswap", "10")))).not.toMatch(/limit order/);
+  });
+});
+
