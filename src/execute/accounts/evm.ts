@@ -12,7 +12,8 @@ import {BaseError, ChainMismatchError, getAddress, isAddress, type Address, type
 import {WalletAccountReadOnlyEvm, type EvmProvider, type EvmTransaction, type SimulationResult} from "@anywalletkit/wallet-evm";
 import type {TokenInfo} from "@anywalletkit/core";
 import type {EvmSourceSigner, EvmTransport} from "../../contracts/execution";
-import {answered, refusal} from "../errors";
+import {answered, isWalletRejection, refusal} from "../errors";
+import {readApprove} from "../gate";
 
 /** A transaction exactly as the engine hands it to the account (approve, main call, claim). */
 export interface EngineEvmTx {
@@ -83,6 +84,44 @@ export function normalizeWalletError(e: unknown, transport: EvmTransport): unkno
   if (transport === "walletconnect" && /expired|timed? ?out|timeout/i.test(String((e as Error | null)?.message ?? e)) && e && typeof e === "object")
     return Object.assign(e, {maybeSent: true});
   return e;
+}
+
+/**
+ * The node's (or viem's) refusal of a send before anything was broadcast: the balance, the fee, the gas, the call
+ * reverting in the wallet's estimate, a transaction type the network doesn't take. A nonce error is not one: "nonce
+ * too low" is also what a node answers when this very transaction was already sent.
+ */
+const NOT_BROADCAST = new Set([
+  "InsufficientFundsError",
+  "ExecutionRevertedError",
+  "FeeCapTooHighError",
+  "FeeCapTooLowError",
+  "TipAboveFeeCapError",
+  "IntrinsicGasTooHighError",
+  "IntrinsicGasTooLowError",
+  "TransactionTypeNotSupportedError",
+  "EstimateGasExecutionError",
+]);
+const NOT_BROADCAST_TEXT = /insufficient funds|exceeds the balance of the account|intrinsic gas too low|gas required exceeds|execution reverted|max fee per gas less than block base fee/i;
+
+/**
+ * A wallet error on the swap's own transaction, as the engine should read it (D57): a rejection, an `answered` or
+ * maybe-sent error, or a refusal that proves nothing was broadcast stays as it is; anything else — a generic "Internal
+ * JSON-RPC error", a dropped connection, a nonce clash — gets `maybeSent`, so the engine reports the broadcast as
+ * unknown (no revoke of an allowance the swap may have spent, no retry) and the record reads "Check your wallet".
+ */
+export function unsureSwapSend(e: unknown): unknown {
+  if (!e || typeof e !== "object" || isWalletRejection(e)) return e;
+  const chain: Record<string, unknown>[] = [];
+  for (let x: unknown = e, i = 0; x && typeof x === "object" && i < 8; x = (x as {cause?: unknown}).cause, i++) chain.push(x as Record<string, unknown>);
+  if (chain.some((x) => x.answered === true || x.maybeSent === true)) return e;
+  if (chain.some((x) => (typeof x.name === "string" && NOT_BROADCAST.has(x.name)) || NOT_BROADCAST_TEXT.test([x.message, x.shortMessage, x.details].filter((v) => typeof v === "string").join(" "))))
+    return e;
+  try {
+    return Object.assign(e, {maybeSent: true});
+  } catch {
+    return Object.assign(new Error((e as {message?: unknown}).message ? String((e as {message?: unknown}).message) : "wallet error", {cause: e}), {maybeSent: true});
+  }
 }
 
 const HEX = /^0x(?:[0-9a-fA-F]{2})*$/;
@@ -199,7 +238,10 @@ export function evmEngineAccount(signer: EvmSourceSigner, opts: {reads?: EvmRead
         });
         return {hash, fee: 0n};
       } catch (e) {
-        throw normalizeWalletError(e, signer.transport);
+        const normalized = normalizeWalletError(e, signer.transport);
+        // The swap's own call (anything but an approve) came back with an error that proves nothing: the wallet had it
+        // and may have broadcast it — tracked as maybe sent, never "not swapped" (D57). An approval keeps the old rule.
+        throw readApprove(tx.data) === null ? unsureSwapSend(normalized) : normalized;
       }
     },
     async waitForTransaction(hash) {

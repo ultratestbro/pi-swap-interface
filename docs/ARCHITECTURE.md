@@ -2036,6 +2036,29 @@ they should be at the start, or right after the majors." `pickerOrder` (catalog/
   whatever it is named). The rest of the catalog keeps its order; an import on a network the list doesn't reach comes
   last. Held majors are not lifted above other held tokens: held-first-by-value stays the picker's one rule for balances.
 
+**D57 — A broadcast swap is never "Not swapped" (owner, 2026-11-30).** The Activity panel showed swaps whose source
+transaction went out as "Not swapped" (red, `not-sent`). `not-sent` now means one thing: the swap stopped before its
+broadcast. Two paths wrote it for a sent swap, or for one the wallet may have sent:
+- *The source receipt* (runner `watchSourceTx` / `watchTronTx`): a reverted transaction is `failed` ("The swap
+  transaction failed on-chain — nothing was swapped (only the network fee was paid)."), one replaced or cancelled in
+  the wallet `cancelled`; the swap step reads failed, the delivery failed, and "Try again" stays offered (`endedAtSource`).
+  A venue's own "failed" keeps its text.
+- *An ambiguous wallet error on the swap's own transaction* (accounts/evm.ts `unsureSwapSend`): the wallet had the call
+  and answered with an error that proves nothing — MetaMask's generic -32603 "Internal JSON-RPC error", a dropped
+  connection, "nonce too low" (also what a node says when this very transaction was already sent). Before, only a
+  WalletConnect timeout was maybe-sent, and everything else the engine's heuristic didn't recognise became "Not
+  swapped". Now such an error carries `maybeSent`: the engine throws Swap2MaybeSentError without revoking the allowance
+  the swap may have spent, and the record is `pending` + `maybeSent` under its `local.` id — "Check your wallet", never
+  retried; the viewer settles it with "Mark as not sent" (D25). Definitive answers stay `not-sent`: a rejection, an
+  `answered` refusal, and a node refusal that proves nothing was broadcast (insufficient funds, a gas / fee error, the
+  call reverting in the wallet's estimate). An approval's error keeps the old rule (its revoke follows).
+- The runner's not-sent write never lands on a record that carries a source hash (that record took the maybe-sent
+  branch already; the guard keeps it so).
+The owner's records themselves (IndexedDB in their browser) were not available: which path wrote each red row is not
+known. Some were likely real stops — at 0.05 % slippage a thin token's swap is often refused by the venue's simulation
+after the approval, and the engine then asks the wallet to revoke that approval, a second confirmed transaction that
+reads like the swap went through.
+
 ## 5. Conventions
 
 - **TypeScript**: strict, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` (use `import type`). Named exports

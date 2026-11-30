@@ -11,7 +11,7 @@
 import type {Hex} from "viem";
 import type {ExecStage, SwapRecord} from "../contracts/activity";
 import type {EvmSourceSigner, ExecutionPhase, ExecutionPhaseDetail, StartSwapInput, TronSourceSigner} from "../contracts/execution";
-import {newRecord, recordSide, replaceSwap, saveSwap, setRunning, updateSwap, getSwaps, findSwap} from "../activity";
+import {SOURCE_CANCELLED_TEXT, SOURCE_REVERTED_TEXT, newRecord, recordSide, replaceSwap, saveSwap, setRunning, updateSwap, getSwaps, findSwap} from "../activity";
 import {reportRefused} from "../activity/counter";
 import {chainByCaip2Web, tronPost} from "../catalog";
 import {usdOf} from "../swap/amount";
@@ -133,7 +133,8 @@ export function startSwap(input: StartSwapInput, deps: ExecuteDeps = {}): Promis
           reject(e);
           return;
         }
-        updateSwap(localId, (r) => ({...r, status: "not-sent", error: swapErrorText(e, nativeSymbolOf(from.caip2)), updatedAt: Date.now()}));
+        // Not sent: the engine stopped before the broadcast (a record that carries a source hash took the branch above).
+        updateSwap(localId, (r) => (r.sourceHash ? r : {...r, status: "not-sent", error: swapErrorText(e, nativeSymbolOf(from.caip2)), updatedAt: Date.now()}));
       })
       .finally(() => {
         setRunning(localId, false);
@@ -145,7 +146,8 @@ export function startSwap(input: StartSwapInput, deps: ExecuteDeps = {}): Promis
 /**
  * After an EVM swap is broadcast, follow its source transaction once (engine.md §8.2): a speed-up in the wallet
  * changes the hash, and venues that track by source hash (LI.FI) would not find the old one — the record moves to
- * the replacement's id. A cancelled / replaced or reverted transaction swapped nothing: the record says so.
+ * the replacement's id. A reverted transaction is `failed`, one cancelled / replaced in the wallet `cancelled` (D57):
+ * both swapped nothing, and the record says so.
  */
 export function watchSourceTx(signer: Pick<EvmSourceSigner, "pub">, id: string, hash: string, timeoutMs = 30 * 60_000): Promise<void> {
   const ref = decodeSwapId(id);
@@ -168,14 +170,14 @@ export function watchSourceTx(signer: Pick<EvmSourceSigner, "pub">, id: string, 
       if (outcome.reason === "repriced" && outcome.hash && outcome.hash.toLowerCase() !== hash.toLowerCase()) {
         const nextId = encodeSwapId(ref.provider, ref.intentId, outcome.hash);
         replaceSwap(id, {...r, id: nextId, sourceHash: outcome.hash, updatedAt: Date.now()});
-        if (receipt.status !== "success") updateSwap(nextId, (x) => notSwapped(x, "The swap transaction failed on-chain — nothing was swapped (only the network fee was paid)."));
+        if (receipt.status !== "success") updateSwap(nextId, (x) => endedOnChain(x, "failed", SOURCE_REVERTED_TEXT));
         return;
       }
       if (outcome.reason === "cancelled" || outcome.reason === "replaced") {
-        updateSwap(id, (x) => notSwapped(x, "The swap transaction was cancelled in your wallet — nothing was swapped."));
+        updateSwap(id, (x) => endedOnChain(x, "cancelled", SOURCE_CANCELLED_TEXT));
         return;
       }
-      if (receipt.status !== "success") updateSwap(id, (x) => notSwapped(x, "The swap transaction failed on-chain — nothing was swapped (only the network fee was paid)."));
+      if (receipt.status !== "success") updateSwap(id, (x) => endedOnChain(x, "failed", SOURCE_REVERTED_TEXT));
     })
     .catch(() => {
       // Not mined within the window, or the RPC failed: the venue's status keeps the record honest.
@@ -210,10 +212,14 @@ export async function watchTronTx(
     if (info.id !== txId || typeof info.blockNumber !== "number") continue;
     const receipt = info.receipt?.result;
     if (info.result === "FAILED" || (receipt !== undefined && receipt !== "SUCCESS"))
-      updateSwap(id, (x) => notSwapped(x, "The swap transaction failed on-chain — nothing was swapped (only the network fee was paid)."));
+      updateSwap(id, (x) => endedOnChain(x, "failed", SOURCE_REVERTED_TEXT));
     return;
   }
 }
 
-const notSwapped = (r: SwapRecord, error: string): SwapRecord =>
-  r.status === "pending" ? {...r, status: "not-sent", error, maybeSent: false, updatedAt: Date.now()} : r;
+/**
+ * A broadcast swap the chain ended (D57): its transaction reverted (`failed`) or the wallet replaced it with another
+ * (`cancelled`). It was sent, so it is never "not sent" — that is only for a swap that stopped before its broadcast.
+ */
+const endedOnChain = (r: SwapRecord, status: "failed" | "cancelled", error: string): SwapRecord =>
+  r.status === "pending" ? {...r, status, error, maybeSent: false, updatedAt: Date.now()} : r;

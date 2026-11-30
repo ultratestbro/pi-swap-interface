@@ -139,8 +139,10 @@ export function statusView(
         };
       return {label: "Expired", tone: "bad", detail: "The route expired before the deposit was seen."};
     case "cancelled":
+      if (r.error === SOURCE_CANCELLED_TEXT) return {label: "Cancelled", tone: "bad", detail: r.error};
       return {label: "Cancelled", tone: "bad", detail: r.provider === "cow" ? "The order was cancelled — nothing was swapped." : "The provider cancelled the swap."};
     case "failed":
+      if (r.error === SOURCE_REVERTED_TEXT) return {label: "Failed", tone: "bad", detail: r.error};
       return {label: "Failed", tone: "bad", detail: "The swap failed. If funds left your wallet, the provider refunds them."};
   }
 }
@@ -480,7 +482,8 @@ export function swapSteps(r: SwapRecord, toChainName: string): SwapStep[] {
     label: signed ? "You confirmed the transaction" : "Confirm the transaction",
     state: signed ? "done" : stopped ? (!atPermit && (pastApproval || !(r.approvals ?? 0)) ? "failed" : "todo") : unsure || (pastApproval && !approving && !permitting) ? "active" : "todo",
   });
-  steps.push({key: "swap", label: `Swap ${r.fromSymbol} → ${r.toSymbol}`, state: sent ? "done" : signed ? "active" : "todo"});
+  // A swap transaction that reverted or was replaced in the wallet was sent but swapped nothing (D57).
+  steps.push({key: "swap", label: `Swap ${r.fromSymbol} → ${r.toSymbol}`, state: sent ? (endedAtSource(r) ? "failed" : "done") : signed ? "active" : "todo"});
   steps.push(deliver(sent));
   return steps;
 }
@@ -505,7 +508,17 @@ export const UNTRACKED_SENT_TEXT =
 
 /** A maybe-sent swap this browser can't poll, without a hash: only the wallet knows whether it went out. */
 export const UNTRACKED_MAYBE_TEXT =
-  "The swap may have been sent — your wallet didn't answer in time. This browser can't check it: look at your wallet's activity before trying again.";
+  "The swap may have been sent — your wallet didn't answer in time, or answered with an error after it had the swap. This browser can't check it: look at your wallet's activity before trying again.";
+
+/** A broadcast swap whose transaction reverted on-chain (status `failed`, D57). */
+export const SOURCE_REVERTED_TEXT = "The swap transaction failed on-chain — nothing was swapped (only the network fee was paid).";
+
+/** A broadcast swap the wallet replaced with another transaction before it was mined (status `cancelled`, D57). */
+export const SOURCE_CANCELLED_TEXT = "The swap transaction was cancelled in your wallet — nothing was swapped.";
+
+/** A failed or cancelled swap that ended on its own source chain: the same swap may simply be tried again. */
+export const endedAtSource = (r: Pick<SwapRecord, "status" | "error">): boolean =>
+  (r.status === "failed" && r.error === SOURCE_REVERTED_TEXT) || (r.status === "cancelled" && r.error === SOURCE_CANCELLED_TEXT);
 
 /** What markNotSent writes: the viewer checked their wallet and saw no swap. */
 export const MARKED_NOT_SENT_TEXT = "You checked your wallet and marked this swap as not sent.";

@@ -11,7 +11,18 @@ vi.mock("../../../src/execute/execute", () => ({
 }));
 
 import {Swap2MaybeSentError} from "@anywalletkit/protocol-swap2-core/errors";
-import {getSwaps, INTERRUPTED_SENT_TEXT, INTERRUPTED_TEXT, loadSwaps, markInterrupted, swapSteps} from "../../../src/activity";
+import {
+  endedAtSource,
+  getSwaps,
+  INTERRUPTED_SENT_TEXT,
+  INTERRUPTED_TEXT,
+  loadSwaps,
+  markInterrupted,
+  SOURCE_CANCELLED_TEXT,
+  SOURCE_REVERTED_TEXT,
+  statusView,
+  swapSteps,
+} from "../../../src/activity";
 import {startSwap, watchSourceTx, watchTronTx} from "../../../src/execute/runner";
 import {SwapReviewMismatch} from "../../../src/execute/gate";
 
@@ -127,6 +138,21 @@ describe("startSwap", () => {
     await flush();
     await flush();
     expect(find(id)).toMatchObject({status: "pending", maybeSent: true, sourceHash: "0xlate"});
+  });
+
+  it("an ambiguous wallet answer on the swap itself is tracked as maybe sent — 'Check your wallet', never 'Not swapped' (D57)", async () => {
+    exec.run = (onPhase) =>
+      new Promise((_, reject) => {
+        onPhase("approving", {total: 1});
+        onPhase("signing");
+        setTimeout(() => reject(new Swap2MaybeSentError("swap2: the source transaction may have been broadcast (Internal JSON-RPC error.)")), 0);
+      });
+    const id = await startSwap(input());
+    await flush();
+    await flush();
+    const r = find(id)!;
+    expect(r).toMatchObject({id, status: "pending", maybeSent: true});
+    expect(statusView(r, "Ethereum")).toMatchObject({label: "Check your wallet", tone: "warn"});
   });
 
   it("rejects what fails before the first step — nothing is recorded", async () => {
@@ -279,7 +305,7 @@ describe("watchSourceTx", () => {
     expect(find("awk1.lifi.sp.0xnew")).toMatchObject({sourceHash: "0xnew", status: "pending"});
   });
 
-  it("a cancelled or reverted source transaction swapped nothing", async () => {
+  it("a cancelled or reverted source transaction swapped nothing — and was sent, so it is cancelled / failed, never not-sent (D57)", async () => {
     const cancelled = "awk1.lifi.c.0xc";
     await record(cancelled);
     const pubCancel = {
@@ -289,13 +315,27 @@ describe("watchSourceTx", () => {
       },
     } as unknown as EvmSourceSigner["pub"];
     await watchSourceTx({pub: pubCancel}, cancelled, "0xc");
-    expect(find(cancelled)).toMatchObject({status: "not-sent", error: expect.stringMatching(/cancelled in your wallet/)});
+    expect(find(cancelled)).toMatchObject({status: "cancelled", error: SOURCE_CANCELLED_TEXT, maybeSent: false});
+    expect(statusView(find(cancelled)!, "Ethereum")).toEqual({label: "Cancelled", tone: "bad", detail: SOURCE_CANCELLED_TEXT});
 
     const reverted = "awk1.lifi.r.0xr";
     await record(reverted);
     const pubRevert = {waitForTransactionReceipt: async () => ({status: "reverted"})} as unknown as EvmSourceSigner["pub"];
     await watchSourceTx({pub: pubRevert}, reverted, "0xr");
-    expect(find(reverted)).toMatchObject({status: "not-sent", error: expect.stringMatching(/failed on-chain/)});
+    const r = find(reverted)!;
+    expect(r).toMatchObject({status: "failed", error: SOURCE_REVERTED_TEXT});
+    expect(statusView(r, "Ethereum")).toMatchObject({label: "Failed", detail: SOURCE_REVERTED_TEXT});
+    expect(endedAtSource(r)).toBe(true);
+    // The swap step was sent and swapped nothing.
+    expect(swapSteps(r, "Ethereum").find((st) => st.key === "swap")?.state).toBe("failed");
+  });
+
+  it("a successful source transaction leaves the record to the venue's status", async () => {
+    const ok = "awk1.kyberswap.kyberswap%3A1.0xok";
+    await record(ok);
+    const pub = {waitForTransactionReceipt: async () => ({status: "success"})} as unknown as EvmSourceSigner["pub"];
+    await watchSourceTx({pub}, ok, "0xok");
+    expect(find(ok)).toMatchObject({status: "pending", sourceHash: "0xok"});
   });
 });
 
@@ -323,7 +363,7 @@ describe("watchTronTx", () => {
     await record(failed);
     tronInfo([{}, new Error("down"), {id: "aa11", blockNumber: 7, receipt: {result: "OUT_OF_ENERGY"}}]);
     await watchTronTx({apiUrls: ["https://tron.test"]}, failed, "aa11", opts);
-    expect(find(failed)).toMatchObject({status: "not-sent", error: expect.stringMatching(/failed on-chain/)});
+    expect(find(failed)).toMatchObject({status: "failed", error: SOURCE_REVERTED_TEXT});
 
     const ok = "awk1.near_intents.t.bb22";
     await record(ok);
