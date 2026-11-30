@@ -123,6 +123,46 @@ export function swapTokens(
   return [...held, ...out.filter((t) => t.amount === "0")];
 }
 
+/** The stablecoins that, with each network's native coin, open its list (the catalog's own leading run). */
+const MAJOR_STABLES: ReadonlySet<string> = new Set(["USDC", "USDT", "USDT0"]);
+
+/** A network's "major": its native / gas coin or a leading stablecoin (never an imported token, whatever it is named). */
+export const isMajorToken = (t: Pick<Token, "contract" | "gasToken" | "catalogSymbol" | "imported">): boolean =>
+  !t.imported && (t.contract === null || !!t.gasToken || MAJOR_STABLES.has(t.catalogSymbol));
+
+/**
+ * The picker's order with the tokens imported in this browser (D39, D56), from the two `swapTokens` lists:
+ * - held first, catalog and imported together, by USD then units (a priced import ranks by its value like any token;
+ *   an unpriced one has usd 0 and sits after the priced ones — still above every token not held);
+ * - then the tokens not held, in catalog order, each network's imported ones (most recent import first) right after
+ *   that network's majors (native + USDC/USDT/USDT0) — not at the end of the list. An import on a network the catalog
+ *   list doesn't reach comes last.
+ */
+export function pickerOrder(catalog: readonly SwapToken[], imported: readonly SwapToken[]): SwapToken[] {
+  const isHeld = (t: SwapToken) => t.amount !== "0";
+  const units = (t: SwapToken) => Number(unitsToDecimal(t.amount, t.decimals));
+  const held = [...catalog, ...imported].filter(isHeld).sort((a, b) => b.usd - a.usd || units(b) - units(a));
+  const pending = new Map<string, SwapToken[]>();
+  for (const t of imported) if (!isHeld(t)) pending.set(t.chain, [...(pending.get(t.chain) ?? []), t]);
+  const out: SwapToken[] = [...held];
+  const flush = (chain: string | null) => {
+    if (chain === null) return;
+    out.push(...(pending.get(chain) ?? []));
+    pending.delete(chain);
+  };
+  let prev: string | null = null;
+  for (const t of catalog) {
+    if (isHeld(t)) continue;
+    if (t.chain !== prev) flush(prev);
+    if (!isMajorToken(t)) flush(t.chain);
+    out.push(t);
+    prev = t.chain;
+  }
+  flush(prev);
+  for (const rest of pending.values()) out.push(...rest);
+  return out;
+}
+
 // ── mobile lib/swap/tokens.ts L127-208 (verbatim but for the noted lines) ────────────────────────────────────────
 
 /**

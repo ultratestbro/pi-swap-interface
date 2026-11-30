@@ -13,7 +13,7 @@ import {TokenReadError, addImportedToken, canonicalTokenAddress, readTokenForImp
 import {fetchTokenLogo} from "./importedLogo";
 import {CHAIN_LIST} from "./network";
 import {fetchImportedPrices, importedPriceKey, lastKnownPrices, loadPrices} from "./prices";
-import {TOKENS, swapTokens} from "./tokens";
+import {TOKENS, pickerOrder, swapTokens} from "./tokens";
 
 /** `{}` until the first prices arrive: one shared object, so memoized consumers do not churn. */
 const NO_PRICES: PriceMap = Object.freeze({});
@@ -97,8 +97,8 @@ function useStableOwners(owners: Owners): Owners {
 
 /**
  * The token universe with the viewer's balances and prices: held first, pay side = payMode !== "none". The tokens
- * imported in this browser (D39) come after the catalog's (held first among them), priced and shown with a logo only as
- * found by their contract.
+ * imported in this browser (D39) rank with the held ones by value, and when not held sit right after their network's
+ * majors (`pickerOrder`, D56), priced and shown with a logo only as found by their contract.
  */
 export function useSwapTokens(owners: Owners): SwapTokensState {
   const stable = useStableOwners(owners);
@@ -108,10 +108,11 @@ export function useSwapTokens(owners: Owners): SwapTokensState {
   const importedPrices = useImportedPrices(imported);
   const logos = useImportedLogos(imported);
   const all = useMemo(
-    () => [
-      ...swapTokens(TOKENS, balances.byKey, prices, stable),
-      ...swapTokens(withLogos(imported, logos), balances.byKey, prices, stable, importedPrices),
-    ],
+    () =>
+      pickerOrder(
+        swapTokens(TOKENS, balances.byKey, prices, stable),
+        swapTokens(withLogos(imported, logos), balances.byKey, prices, stable, importedPrices),
+      ),
     [balances.byKey, prices, stable, imported, importedPrices, logos],
   );
   const pay = useMemo(() => all.filter((t) => t.payMode !== "none"), [all]);

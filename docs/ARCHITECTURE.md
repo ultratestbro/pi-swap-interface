@@ -208,7 +208,8 @@ Arbitrum: owner's decision, 2026-11-13). Allowlists (LI.FI targets, THORChain ro
 (+ `amount`, `balance` state, `priceUsd`, `usd`, `owner: string | null`, `payMode`). `key =
 <slug>:<contract lowercased | native>`; `contract` keeps its case. `gasToken` marks natives plus Celo CELO / Arc
 USDC (ERC-20 faces), and MAX reserves gas for them. Pay side = `payMode !== "none"` (`wallet`, `connect`,
-`deposit`); receive side = every token. Tokens imported by their address (D39) join both after the catalog's, marked
+`deposit`); receive side = every token. Tokens imported by their address (D39) join both — ranked with the held tokens
+by value, and when not held right after their network's majors (D56) — marked
 `imported` (their `catalogSymbol` is their contract; priced and shown with a logo only as found by that contract).
 
 **D5 — Chains.** `src/shared/chains.ts` is `@cp0x/shared` verbatim with one patch (World Chain's dead tenderly
@@ -2023,6 +2024,17 @@ run granted; in exact mode a revoke is still approve(0) only. Reviewed independe
 its four hardening notes are in). The review reads the allowance once (`useApprovalInPlace`) and says "Already approved — your
 approval of N covers it" when the engine will skip it. Not yet: the route list still counts an approval's gas and
 shows "approval" for a route whose allowance is in place.
+**D56 — Imported tokens near the top of the picker (owner, 2026-11-30).** "Imported tokens are at the end of the list —
+they should be at the start, or right after the majors." `pickerOrder` (catalog/tokens.ts) builds the list from the two
+`swapTokens` lists, catalog and imported:
+- *Held first, as before* — catalog and imported together, by USD then units. An import DefiLlama prices ranks by its
+  value like any token; one without a price has usd 0 and sits after the priced ones, still above every token not held
+  (the "Your tokens" view lists held tokens only, so an import is never at its end behind unheld ones).
+- *Then the tokens not held, in catalog order*, each network's imports (most recently imported first, the store's
+  order) right after that network's **majors**: its native / gas coin and its leading stablecoins USDC, USDT, USDT0
+  (`isMajorToken` — the catalog's own leading run on every network, e.g. ETH, USDC, USDT on Ethereum; never an import,
+  whatever it is named). The rest of the catalog keeps its order; an import on a network the list doesn't reach comes
+  last. Held majors are not lifted above other held tokens: held-first-by-value stays the picker's one rule for balances.
 
 ## 5. Conventions
 
