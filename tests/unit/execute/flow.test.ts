@@ -7,6 +7,7 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 import type {WalletClient} from "viem";
 import {base} from "viem/chains";
 import {CrossChainRouter} from "@anywalletkit/protocol-swap2-router/router";
+import {leftAllowanceOf} from "@anywalletkit/protocol-swap2-core/swap2/base";
 import {Swap2InFlightError, Swap2InsufficientGasError} from "@anywalletkit/protocol-swap2-core/errors";
 import type {Swap2ExecutionPlan} from "@anywalletkit/protocol-swap2-core/swap2/base";
 import type {CrossChainProvider, Quote, UnsignedTx} from "@anywalletkit/protocol-swap2-core/types";
@@ -15,8 +16,8 @@ import type {EvmSourceSigner, ReviewedSwap} from "../../../src/contracts/executi
 import {evmEngineAccount, type EvmChainReads, type EvmReads} from "../../../src/execute/accounts/evm";
 import {gateAccount} from "../../../src/execute/accounts/gated";
 import {WALLET_DECLINED_TEXT, swapErrorText} from "../../../src/execute/errors";
-import {engineConfig, executeSwap, nativeFeeCeiling, type ExecuteDeps} from "../../../src/execute/execute";
-import {approveData, createSwapGate, planWrites, SwapGateRefusal, SwapReviewMismatch} from "../../../src/execute/gate";
+import {approvalPolicy, engineConfig, executeSwap, nativeFeeCeiling, type ExecuteDeps} from "../../../src/execute/execute";
+import {approveData, createSwapGate, planWrites, reusedAllowanceProblem, SwapGateRefusal, SwapReviewMismatch} from "../../../src/execute/gate";
 
 const ME = "0x8ba1f109551bD432803012645Ac136ddd64DBA72";
 const OTHER = "0x1111111111111111111111111111111111111111";
@@ -164,7 +165,14 @@ function fakePub(over: Partial<{code: string | undefined; receiptDelayMs: number
 
 function rig(
   provider: CrossChainProvider,
-  o: {r?: ReviewedSwap; wallet?: ReturnType<typeof fakeWallet>; reads?: EvmReads; pub?: EvmChainReads; plans?: Swap2ExecutionPlan[]} = {},
+  o: {
+    r?: ReviewedSwap;
+    wallet?: ReturnType<typeof fakeWallet>;
+    reads?: EvmReads;
+    pub?: EvmChainReads;
+    plans?: Swap2ExecutionPlan[];
+    approvals?: {reuse: boolean; keepUnspent: boolean};
+  } = {},
 ) {
   const w = o.wallet ?? fakeWallet();
   const signer: EvmSourceSigner = {
@@ -177,7 +185,12 @@ function rig(
     transport: "injected",
   };
   const router = new CrossChainRouter([provider]);
-  const deps: ExecuteDeps = {router: () => router, evmReads: () => o.reads ?? fakeReads(), evmRecheckMs: 1};
+  const deps: ExecuteDeps = {
+    router: () => router,
+    evmReads: () => o.reads ?? fakeReads(),
+    evmRecheckMs: 1,
+    approvals: o.approvals ?? {reuse: false, keepUnspent: false},
+  };
   const phases: string[] = [];
   const run = () => executeSwap({from: FROM, to: TO, reviewed: o.r ?? reviewed, signer, onPhase: (p) => phases.push(p)}, deps);
   return {run, calls: w.calls, wallet: w, phases, signer};
@@ -554,5 +567,105 @@ describe("the gated EVM account on its own", () => {
     expect(account.signMessage).toBeUndefined();
     expect(account.chain).toBeUndefined();
     expect(Object.isFrozen(account)).toBe(true);
+  });
+});
+
+describe("approvals: an allowance already in place, and one left unspent (swap2-core 0.18.0, D55)", () => {
+  const REUSE = {reuse: true, keepUnspent: false};
+  const KEEP = {reuse: false, keepUnspent: true};
+  const declineSwap = (at: number) =>
+    fakeWallet({
+      onSend: (n) => {
+        if (n === at) throw Object.assign(new Error("User rejected the request."), {code: 4001});
+      },
+    });
+
+  it("spends from an allowance above the input: no approval, the swap call alone (it was approved again, lower, before)", async () => {
+    const reads = fakeReads({getAllowance: async () => AMOUNT * 5n});
+    const {run, calls} = rig(venue(), {reads, approvals: REUSE});
+    await run();
+    expect(sends(calls)).toEqual([expect.objectContaining({to: ROUTER, data: DATA})]);
+    const old = rig(venue(), {reads, approvals: {reuse: false, keepUnspent: false}});
+    await old.run();
+    expect(sends(old.calls)[0]).toMatchObject({to: USDC_LC, data: approveData(ROUTER, AMOUNT)});
+  });
+
+  it("a declined swap leaves an allowance it didn't grant alone: no revoke", async () => {
+    const {run, calls} = rig(venue(), {reads: fakeReads({getAllowance: async () => AMOUNT * 5n}), wallet: declineSwap(1), approvals: REUSE});
+    await expect(run()).rejects.toThrow();
+    expect(sends(calls)).toHaveLength(1);
+  });
+
+  it("a smaller allowance is approved to the input, and after a declined swap put back where it was — the gate lets it lower, never raise", async () => {
+    const before = AMOUNT / 4n;
+    const {run, calls} = rig(venue(), {reads: fakeReads({getAllowance: async () => before}), wallet: declineSwap(2), approvals: REUSE});
+    await expect(run()).rejects.toThrow();
+    expect(sends(calls).map((c) => c.data)).toEqual([approveData(ROUTER, AMOUNT), DATA, approveData(ROUTER, before)]);
+  });
+
+  it("keepUnspent: a declined swap leaves the approval it granted, and says so", async () => {
+    const {run, calls} = rig(venue(), {wallet: declineSwap(2), approvals: KEEP});
+    const e = await run().catch((x: unknown) => x);
+    expect(sends(calls)).toHaveLength(2);
+    expect(leftAllowanceOf(e)).toMatchObject({token: USDC_LC, spender: ROUTER, amount: AMOUNT});
+    expect(swapErrorText(e, "ETH")).toBe(WALLET_DECLINED_TEXT);
+  });
+
+  it("reuse only through a venue whose check binds the input, from a token on an EVM chain", () => {
+    const evm = {family: "evm" as const, contract: USDC_BASE};
+    expect(approvalPolicy(REUSE, "lifi", evm)).toEqual({reuseAllowance: true, keepUnspent: false});
+    expect(approvalPolicy(REUSE, "fynd", evm).reuseAllowance).toBe(true);
+    expect(approvalPolicy(REUSE, "mystery", evm).reuseAllowance).toBe(false);
+    expect(approvalPolicy(REUSE, "lifi", {family: "evm", contract: null})).toEqual({reuseAllowance: false, keepUnspent: false});
+    expect(approvalPolicy({reuse: true, keepUnspent: true}, "lifi", {family: "solana", contract: "So1"})).toEqual({reuseAllowance: false, keepUnspent: false});
+    expect(approvalPolicy({reuse: false, keepUnspent: true}, "mystery", evm)).toEqual({reuseAllowance: false, keepUnspent: true});
+  });
+
+  it("the engine config carries the options only when on", () => {
+    const base0 = {fromChain: "eip155:8453", router: new CrossChainRouter([venue()]), reviewExecution: () => {}};
+    expect(engineConfig(base0)).not.toHaveProperty("allowanceReuse");
+    expect(engineConfig(base0)).not.toHaveProperty("revokeUnspentApproval");
+    expect(engineConfig({...base0, reuseAllowance: true, keepUnspent: true})).toMatchObject({allowanceReuse: "sufficient", revokeUnspentApproval: false});
+  });
+
+  it("the gate holds a plan's reused allowance to the review", () => {
+    const plan = (ru: Partial<NonNullable<Swap2ExecutionPlan["reusedAllowance"]>>, approvals: Swap2ExecutionPlan["approvals"] = []) =>
+      ({fromChain: "eip155:8453", approvals, reusedAllowance: {token: USDC_LC, spender: ROUTER, amount: AMOUNT * 5n, chainId: 8453, ...ru}}) as unknown as Swap2ExecutionPlan;
+    const pins = {kind: "pins" as const, pins: {callTargets: () => [ROUTER], spenders: () => [ROUTER]}};
+    expect(reusedAllowanceProblem(plan({}), reviewed, true, pins)).toBeNull();
+    expect(reusedAllowanceProblem(plan({}), reviewed, true)).toMatch(/doesn.t trust/);
+    expect(reusedAllowanceProblem(plan({}), reviewed, true, {...pins, pins: {...pins.pins, spenders: () => [EVIL]}})).toMatch(/doesn.t trust/);
+    expect(reusedAllowanceProblem(plan({}), reviewed, false)).toMatch(/wasn't set to use/);
+    expect(reusedAllowanceProblem(plan({spender: EVIL}), reviewed, true)).toMatch(/spender you didn't review/);
+    expect(reusedAllowanceProblem(plan({token: WETH_BASE}), reviewed, true, pins)).toMatch(/another token/);
+    expect(reusedAllowanceProblem(plan({chainId: 1}), reviewed, true, pins)).toMatch(/another network/);
+    expect(reusedAllowanceProblem(plan({amount: AMOUNT - 1n}), reviewed, true, pins)).toMatch(/doesn't cover/);
+    expect(reusedAllowanceProblem(plan({}, [{token: USDC_LC, spender: ROUTER, amount: AMOUNT}] as never), reviewed, true, pins)).toMatch(/beside/);
+    expect(reusedAllowanceProblem({fromChain: "eip155:8453", approvals: []} as unknown as Swap2ExecutionPlan, reviewed, false)).toBeNull();
+  });
+
+  it("restore: the gate lets a lower approve through only on an allowance this run granted, and never above it", () => {
+    const gate = createSwapGate("eip155:8453");
+    const planned = planWrites(
+      {fromChain: "eip155:8453", approvals: [{token: USDC_LC, spender: ROUTER, amount: AMOUNT}], source: {kind: "call", to: ROUTER, data: DATA, value: 0n}} as unknown as Swap2ExecutionPlan,
+      undefined,
+      undefined,
+      {restore: true},
+    );
+    gate.arm(planned.writes, planned.revokes);
+    const approve = (amount: bigint) => ({chain: "eip155:8453", method: "sendTransaction" as const, raw: {to: USDC_LC, data: approveData(ROUTER, amount), value: 0n}});
+    expect(gate.consume(approve(AMOUNT / 4n))).toBe(false); // nothing granted yet
+    const g2 = createSwapGate("eip155:8453");
+    g2.arm(planned.writes, planned.revokes);
+    g2.recordGrant(USDC_LC, ROUTER, AMOUNT);
+    expect(g2.consume(approve(AMOUNT / 4n))).toBe(true);
+    expect(g2.consume(approve(AMOUNT * 2n))).toBe(false);
+    const exact = planWrites(
+      {fromChain: "eip155:8453", approvals: [{token: USDC_LC, spender: ROUTER, amount: AMOUNT}], source: {kind: "call", to: ROUTER, data: DATA, value: 0n}} as unknown as Swap2ExecutionPlan,
+    );
+    const g3 = createSwapGate("eip155:8453");
+    g3.arm(exact.writes, exact.revokes);
+    g3.recordGrant(USDC_LC, ROUTER, AMOUNT);
+    expect(g3.consume(approve(AMOUNT / 4n))).toBe(false); // exact mode: only 0
   });
 });

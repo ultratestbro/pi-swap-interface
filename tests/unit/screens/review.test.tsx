@@ -138,6 +138,14 @@ describe("the review's rows (D34)", () => {
     expect(row(rows, "From / To")).toMatchObject({v: "0x709979…dc79C8", note: "yours on both chains", testId: "swap-review-to"});
   });
 
+  it("an allowance already in place that the swap spends from: \"Already approved\", with how much (D55)", () => {
+    const rows = reviewRows({req: {...req, slippageBps: 30}, route, from, to, native: ETH, slippage: "Auto slippage 0.3%", approved: 500_000_000_000n});
+    expect(row(rows, "Approval")).toMatchObject({v: "Already approved", note: "your approval of 500,000 USDC covers it — spender 0x28b5a0…68cf5d"});
+    const unlimited = reviewRows({req: {...req, slippageBps: 30}, route, from, to, native: ETH, slippage: "", approved: (1n << 256n) - 1n});
+    expect(row(unlimited, "Approval")?.note).toBe("your unlimited USDC approval covers it — spender 0x28b5a0…68cf5d");
+    expect(row(rowsOf(), "Approval")?.v).toBe("Exact 250.00 USDC");
+  });
+
   it("0x (D38): the approval goes to Permit2, with a one-time signature, and the wallet copy names both steps in order", () => {
     const PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
     const rows = rowsOf({}, {provider: "zeroex", approvalSpender: PERMIT2});

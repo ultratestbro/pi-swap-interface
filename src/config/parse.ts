@@ -83,6 +83,7 @@ export function parseRuntimeConfig(raw: unknown, base: RuntimeConfig = DEFAULT_R
     omniston: {...base.omniston},
     pacing: {...base.pacing},
     preview: {...base.preview},
+    approvals: {...base.approvals},
     walletConnect: {...base.walletConnect},
     prices: {...base.prices},
   };
@@ -205,6 +206,13 @@ export function parseRuntimeConfig(raw: unknown, base: RuntimeConfig = DEFAULT_R
       const min = k === "cowGapMs" ? 1_000 : 0;
       if (typeof v === "number" && Number.isFinite(v) && v >= min && v <= 10_000) c.pacing[k as keyof RuntimeConfig["pacing"]] = v;
       else warn(`pacing.${k}`, `is not a number of ms in ${min}..10000`);
+    }),
+  );
+
+  section("approvals", (o) =>
+    eachKey("approvals", o, ["reuse", "keepUnspent"], (k, v) => {
+      if (typeof v === "boolean") c.approvals[k as "reuse" | "keepUnspent"] = v;
+      else warn(`approvals.${k}`, "is not a boolean");
     }),
   );
 

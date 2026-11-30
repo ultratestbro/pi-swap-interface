@@ -247,6 +247,7 @@ export function planWrites(
   plan: Swap2ExecutionPlan,
   tonBodyBoc?: string,
   reviewed?: Pick<ReviewedSwap, "fromContract" | "refundAddress">,
+  opts: {restore?: boolean} = {},
 ): {writes: ArmedWrite[]; revokes: Revoke[]} {
   const writes: ArmedWrite[] = plan.approvals.map((a) => ({
     kind: "call" as const,
@@ -256,7 +257,9 @@ export function planWrites(
   }));
   // A CoW order's cleanup puts the allowance back where it was (swap2-core 0.17.0), which may be above 0: it may lower
   // what this execution granted, never raise it (D48).
-  const lower = plan.source.kind === "typed-order" && isGpv2Order(plan.source.typedData);
+  // With allowanceReuse "sufficient" (D55, `restore`) a failed swap puts a smaller allowance the account already had back
+  // where it was (approve(spender, previous)) rather than at 0: likewise only ever below what this execution granted.
+  const lower = opts.restore === true || (plan.source.kind === "typed-order" && isGpv2Order(plan.source.typedData));
   const revokes = plan.approvals.map((a) => ({token: a.token, spender: a.spender, ...(lower ? {lower: true as const} : {})}));
   const s = plan.source;
   const ton = plan.fromChain.startsWith("ton:");
@@ -355,6 +358,32 @@ export const executionConstraints = (r: Pick<ReviewedSwap, "minOut" | "slippageB
  * engine's `tonGasCeiling` (execute.ts), and tonGate.ts checkTonCall's cap on a contract call (D35).
  */
 export const TON_BODY_GAS = 500_000_000n;
+
+/**
+ * Why a plan's reused allowance (swap2-core 0.18.0 `plan.reusedAllowance`, D55) is not one this execution may spend
+ * from, or null. Only when this execution asked for `allowanceReuse: "sufficient"` (`reuse`); then only the reviewed
+ * token, the reviewed spender (the route's pinned one, held to the venue's pins by checkPlanBrowser's approvals rule
+ * through the review), this network, covering the reviewed input — and with no approval beside it.
+ */
+export function reusedAllowanceProblem(
+  plan: Swap2ExecutionPlan,
+  r: Pick<ReviewedSwap, "fromContract" | "approvalSpender" | "amountIn">,
+  reuse: boolean,
+  venue?: VenueRule,
+): string | null {
+  const ru = plan.reusedAllowance;
+  if (!ru) return null;
+  if (!reuse) return "an existing approval this swap wasn't set to use";
+  if (!r.fromContract || !same(ru.token, r.fromContract)) return "an existing approval for another token";
+  if (!r.approvalSpender || !same(ru.spender, r.approvalSpender)) return "an existing approval for a spender you didn't review";
+  // The spender the swap spends through is one of the venue's own pins, as an approval's would be (checkPlanBrowser).
+  if (venue?.kind !== "pins" || !venue.pins.spenders(plan.fromChain).some((x) => same(x, ru.spender))) return "an existing approval for a contract the app doesn't trust";
+  const id = plan.fromChain.startsWith("eip155:") ? Number(plan.fromChain.slice("eip155:".length)) : undefined;
+  if (ru.chainId !== undefined && ru.chainId !== id) return "an existing approval on another network";
+  if (ru.amount < r.amountIn) return "an existing approval that doesn't cover the amount";
+  if (plan.approvals.length) return "an approval beside the existing one";
+  return null;
+}
 
 /** Why the live plan is not the reviewed route, or null (mobile checkPlan, verbatim). */
 export function checkPlan(plan: Swap2ExecutionPlan, r: ReviewedSwap): string | null {

@@ -6,14 +6,28 @@
  * row's info mark (focusable, so a keyboard or a tap opens it too) — never a
  * fact. Pure apart from the logo and badge elements.
  */
-import type {SwapToken} from "../../contracts/domain";
-import type {QuoteRequest, WebRoute} from "../../contracts/routes";
-import type {ReviewRow} from "../../contracts/ui";
-import {formatUsd, shortAddress} from "../../catalog";
-import {FLOOR_TOLERANCE_BPS, ORDER_VENUES, PERMIT2_VENUES, TWO_PHASE, etaLabel, formatRate, gasBound, impliedSlippagePct, providerName, rate, routeFloor, routeName, usdOf} from "../../swap";
-import {ProviderLogo, VenueBadge, venueTrustText} from "../../ui";
-import {bpsLabel} from "../form/FormParts";
-import {amountText} from "../labels";
+import type { SwapToken } from "../../contracts/domain";
+import type { QuoteRequest, WebRoute } from "../../contracts/routes";
+import type { ReviewRow } from "../../contracts/ui";
+import { formatUsd, shortAddress } from "../../catalog";
+import {
+  FLOOR_TOLERANCE_BPS,
+  ORDER_VENUES,
+  PERMIT2_VENUES,
+  TWO_PHASE,
+  etaLabel,
+  formatRate,
+  gasBound,
+  impliedSlippagePct,
+  providerName,
+  rate,
+  routeFloor,
+  routeName,
+  usdOf,
+} from "../../swap";
+import { ProviderLogo, VenueBadge, venueTrustText } from "../../ui";
+import { bpsLabel } from "../form/FormParts";
+import { amountText } from "../labels";
 
 export interface ReviewRowsInput {
   req: QuoteRequest;
@@ -22,21 +36,36 @@ export interface ReviewRowsInput {
   from: SwapToken;
   to: SwapToken;
   /** The pay chain's native coin (gas, bridge fee). */
-  native: {symbol: string; decimals: number} | undefined;
+  native: { symbol: string; decimals: number } | undefined;
   /** "Auto slippage 0.5%" / "Slippage 1%" (the minimum's tip; its note is the percentage, from req.slippageBps). */
   slippage: string;
+  /** An allowance already in place that the swap spends from with no approval (D55, approvalInPlace.ts). */
+  approved?: bigint | null;
 }
 
 /** Is the payout address the connected wallet's own on that family? */
 export const paysToOwn = (req: QuoteRequest): boolean =>
-  req.to.owner !== null && (req.to.family === "evm" ? req.recipient.toLowerCase() === req.to.owner.toLowerCase() : req.recipient === req.to.owner);
+  req.to.owner !== null &&
+  (req.to.family === "evm"
+    ? req.recipient.toLowerCase() === req.to.owner.toLowerCase()
+    : req.recipient === req.to.owner);
 
 /** Paid out to the very address it is paid from (an EVM wallet across EVM chains, or a same-chain swap). */
 const samePayer = (req: QuoteRequest): boolean =>
   req.from.family === req.to.family &&
-  (req.to.family === "evm" ? req.recipient.toLowerCase() === req.refundAddress.toLowerCase() : req.recipient === req.refundAddress);
+  (req.to.family === "evm"
+    ? req.recipient.toLowerCase() === req.refundAddress.toLowerCase()
+    : req.recipient === req.refundAddress);
 
-export function reviewRows({req, route, from, to, native, slippage}: ReviewRowsInput): ReviewRow[] {
+export function reviewRows({
+  req,
+  route,
+  from,
+  to,
+  native,
+  slippage,
+  approved,
+}: ReviewRowsInput): ReviewRow[] {
   const qr = from.payMode === "deposit";
   const payUsd = usdOf(req.amountIn, from.decimals, from.priceUsd);
   const outUsd = usdOf(route.destAmount, to.decimals, to.priceUsd);
@@ -47,13 +76,23 @@ export function reviewRows({req, route, from, to, native, slippage}: ReviewRowsI
   const eta = etaLabel(route.etaSeconds);
   // The route by its name ("Circle CCTP · Standard", D47); the trust badge and its text speak of the venue.
   const title = routeName(route.provider, route.routeId);
-  const routeNote = [eta === "—" ? null : eta, TWO_PHASE.has(route.provider) && cross ? "claim on arrival" : null].filter(Boolean).join(" · ");
+  const routeNote = [
+    eta === "—" ? null : eta,
+    TWO_PHASE.has(route.provider) && cross ? "claim on arrival" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return [
-    {k: "You pay", v: amountText(req.amountIn, from.decimals, from.symbol), ...(payUsd !== undefined ? {note: formatUsd(payUsd)} : {}), testId: "swap-review-pay"},
+    {
+      k: "You pay",
+      v: amountText(req.amountIn, from.decimals, from.symbol),
+      ...(payUsd !== undefined ? { note: formatUsd(payUsd) } : {}),
+      testId: "swap-review-pay",
+    },
     {
       k: "You receive",
       v: `≈ ${amountText(route.destAmount, to.decimals, to.symbol)}`,
-      ...(outUsd !== undefined ? {note: formatUsd(outUsd)} : {}),
+      ...(outUsd !== undefined ? { note: formatUsd(outUsd) } : {}),
       testId: "swap-review-receive",
     },
     {
@@ -64,16 +103,25 @@ export function reviewRows({req, route, from, to, native, slippage}: ReviewRowsI
       tip: `${slippage} + ${bpsLabel(route.floorBps ?? Number(FLOOR_TOLERANCE_BPS))} margin · quoted ${impliedSlippagePct(route.destAmount, route.minDestAmount).toFixed(2)}%. The swap is refused if it would deliver less.`,
       testId: "swap-review-min",
     },
-    {k: "Rate", v: r !== null ? `1 ${from.symbol} = ${formatRate(r)} ${to.symbol}` : "—"},
+    {
+      k: "Rate",
+      v: r !== null ? `1 ${from.symbol} = ${formatRate(r)} ${to.symbol}` : "—",
+    },
     {
       k: "Route",
       v: title,
       icon: <ProviderLogo provider={route.provider} size={18} />,
       // Who quoted it (contracts, a node, the venue's API) is the badge; what that means, its tooltip on hover and the
       // row's info mark — the badge itself isn't focusable, and touch has no hover.
-      badge: <VenueBadge trust={route.trust} providerName={name} chainName={from.chainName} />,
+      badge: (
+        <VenueBadge
+          trust={route.trust}
+          providerName={name}
+          chainName={from.chainName}
+        />
+      ),
       tip: venueTrustText(route.trust, name, from.chainName),
-      ...(routeNote ? {note: routeNote} : {}),
+      ...(routeNote ? { note: routeNote } : {}),
       testId: "swap-review-route",
     },
     {
@@ -86,30 +134,43 @@ export function reviewRows({req, route, from, to, native, slippage}: ReviewRowsI
             ? "no gas — a solver sends it"
             : `+ network fee in ${nativeSymbol}`,
     },
-    ...(route.nativeFee > 0n && native ? [{k: "Bridge fee", v: amountText(route.nativeFee, native.decimals, native.symbol), note: "on top of the amount"}] : []),
+    ...(route.nativeFee > 0n && native
+      ? [
+          {
+            k: "Bridge fee",
+            v: amountText(route.nativeFee, native.decimals, native.symbol),
+            note: "on top of the amount",
+          },
+        ]
+      : []),
     ...(qr
       ? []
       : [
           {
             k: "Approval",
             v: route.approvalSpender
-              ? route.gasless?.permit
-                ? `Signed permit, ${amountText(req.amountIn, from.decimals, from.symbol)}`
-                : ORDER_VENUES.has(route.provider)
-                  ? // A CoW allowance also covers the wallet's other open CoW orders of this token (D48).
-                    `${amountText(req.amountIn, from.decimals, from.symbol)} + your open CoW orders`
-                  : `Exact ${amountText(req.amountIn, from.decimals, from.symbol)}`
+              ? approved != null
+                ? "Already approved"
+                : route.gasless?.permit
+                  ? `Signed permit, ${amountText(req.amountIn, from.decimals, from.symbol)}`
+                  : ORDER_VENUES.has(route.provider)
+                    ? // A CoW allowance also covers the wallet's other open CoW orders of this token (D48).
+                      `${amountText(req.amountIn, from.decimals, from.symbol)} + your open CoW orders`
+                    : `Exact ${amountText(req.amountIn, from.decimals, from.symbol)}`
               : "Not needed",
             // 0x (D38): the allowance goes to Permit2 only, and a one-time signature for exactly this amount spends it.
             ...(route.approvalSpender
               ? {
-                  note: PERMIT2_VENUES.has(route.provider)
-                    ? `Permit2 ${shortAddress(route.approvalSpender, 8, 6)} + a one-time signature`
-                    : ORDER_VENUES.has(route.provider)
-                      ? route.gasless?.permit
-                        ? `CoW vault relayer ${shortAddress(route.approvalSpender, 8, 6)}, no transaction`
-                        : `CoW vault relayer ${shortAddress(route.approvalSpender, 8, 6)} — or a gas-free permit`
-                      : `spender ${shortAddress(route.approvalSpender, 8, 6)}`,
+                  note:
+                    approved != null
+                      ? `${approved >= 1n << 255n ? `your unlimited ${from.symbol} approval` : `your approval of ${amountText(approved, from.decimals, from.symbol)}`} covers it — spender ${shortAddress(route.approvalSpender, 8, 6)}`
+                      : PERMIT2_VENUES.has(route.provider)
+                        ? `Permit2 ${shortAddress(route.approvalSpender, 8, 6)} + a one-time signature`
+                        : ORDER_VENUES.has(route.provider)
+                          ? route.gasless?.permit
+                            ? `CoW vault relayer ${shortAddress(route.approvalSpender, 8, 6)}, no transaction`
+                            : `CoW vault relayer ${shortAddress(route.approvalSpender, 8, 6)} — or a gas-free permit`
+                          : `spender ${shortAddress(route.approvalSpender, 8, 6)}`,
                 }
               : {}),
             testId: "swap-review-approval",
@@ -120,12 +181,21 @@ export function reviewRows({req, route, from, to, native, slippage}: ReviewRowsI
 }
 
 /** Where it is paid from (or refunded to) and where it goes; one "From / To" row when that is the same address. */
-function addressRows(req: QuoteRequest, qr: boolean, cross: boolean): ReviewRow[] {
-  const {from, to} = req;
+function addressRows(
+  req: QuoteRequest,
+  qr: boolean,
+  cross: boolean,
+): ReviewRow[] {
+  const { from, to } = req;
   const own = paysToOwn(req);
   const payer = shortAddress(req.refundAddress, 8, 6);
   const toRow: ReviewRow = own
-    ? {k: "To", v: shortAddress(req.recipient, 8, 6), note: `your ${to.chainName} address`, testId: "swap-review-to"}
+    ? {
+        k: "To",
+        v: shortAddress(req.recipient, 8, 6),
+        note: `your ${to.chainName} address`,
+        testId: "swap-review-to",
+      }
     : {
         k: "To",
         v: shortAddress(req.recipient, 8, 6),
@@ -133,7 +203,27 @@ function addressRows(req: QuoteRequest, qr: boolean, cross: boolean): ReviewRow[
         color: "var(--amber)",
         testId: "swap-review-to",
       };
-  if (qr) return [{k: "Refund to", v: payer, note: "refunds go here", testId: "swap-review-refund"}, toRow];
-  if (own && samePayer(req)) return [{k: "From / To", v: payer, note: cross ? "yours on both chains" : "your address", testId: "swap-review-to"}];
-  return [{k: "From", v: payer, note: `your ${from.chainName} address`}, toRow];
+  if (qr)
+    return [
+      {
+        k: "Refund to",
+        v: payer,
+        note: "refunds go here",
+        testId: "swap-review-refund",
+      },
+      toRow,
+    ];
+  if (own && samePayer(req))
+    return [
+      {
+        k: "From / To",
+        v: payer,
+        note: cross ? "yours on both chains" : "your address",
+        testId: "swap-review-to",
+      },
+    ];
+  return [
+    { k: "From", v: payer, note: `your ${from.chainName} address` },
+    toRow,
+  ];
 }

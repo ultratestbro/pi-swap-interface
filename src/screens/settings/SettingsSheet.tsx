@@ -63,6 +63,8 @@ interface Draft {
   providers: Partial<Record<ProviderName, boolean>>;
   /** The viewer turned preview prices off (they can't turn them on against the operator, D8). */
   previewOff: boolean;
+  /** Approvals around a swap (D55): spend from an allowance already in place; leave an unspent approval in place. */
+  approvals: {reuse: boolean; keepUnspent: boolean};
   /** The connection mode, Custom's RPCs and keys (D30). */
   connection: ConnectionDraft;
   api: Partial<Record<ApiKey, string>>;
@@ -76,6 +78,7 @@ function draftOf(saved: RuntimeConfigInput | null, connection: ConnectionSetting
   return {
     providers: {...(saved?.providers ?? {})},
     previewOff: saved?.preview?.enabled === false,
+    approvals: {reuse: saved?.approvals?.reuse ?? DEFAULT_RUNTIME_CONFIG.approvals.reuse, keepUnspent: saved?.approvals?.keepUnspent ?? DEFAULT_RUNTIME_CONFIG.approvals.keepUnspent},
     connection: {mode: connection?.mode ?? defaultConnectionMode(pageConnection().api), custom: connection?.custom ?? {evmRpc: {}, solanaRpc: []}, keys},
     api: Object.fromEntries(API_FIELDS.map((f) => [f.key, (saved?.api?.[f.key] as string | undefined) ?? ""])),
     thorNodes: (saved?.api?.thorNodes ?? []).join("\n"),
@@ -94,6 +97,11 @@ function inputOf(d: Draft): RuntimeConfigInput {
   const out: RuntimeConfigInput = {};
   if (Object.keys(d.providers).length) out.providers = d.providers;
   if (d.previewOff) out.preview = {enabled: false};
+  // Only what differs from the defaults is saved, so a later default reaches viewers who never touched it.
+  const approvals: Partial<RuntimeConfig["approvals"]> = {};
+  if (d.approvals.reuse !== DEFAULT_RUNTIME_CONFIG.approvals.reuse) approvals.reuse = d.approvals.reuse;
+  if (d.approvals.keepUnspent !== DEFAULT_RUNTIME_CONFIG.approvals.keepUnspent) approvals.keepUnspent = d.approvals.keepUnspent;
+  if (Object.keys(approvals).length) out.approvals = approvals;
   if (d.connection.mode === "standard") return out;
   const api: Partial<RuntimeConfig["api"]> = {};
   for (const f of API_FIELDS) {
@@ -306,6 +314,49 @@ function SettingsForm({onClose}: {onClose(): void}) {
               onChange={(on) => set({previewOff: !on})}
               aria-label="Show preview prices before a wallet is connected"
               data-testid="settings-preview"
+            />
+          </div>
+        </div>
+      </section>
+
+      <section className={s.section} aria-label="Approvals">
+        <Text as="h3" variant="caps" color="var(--dim)">
+          Approvals
+        </Text>
+        <div className={s.venues}>
+          <div className={s.venue}>
+            <span className={s.venueName}>
+              <Text variant="small" weight={600}>
+                Use an approval already in place
+              </Text>
+              <Text variant="meta" color="var(--dim)">
+                When your wallet already allows the venue at least the amount, no new approval is asked — the swap spends exactly the amount from it. Off: every swap
+                approves exactly its amount (lowering a larger approval). Only venues whose own checks hold the swap to the amount; KyberSwap&apos;s routers with an
+                owner keep exact approvals.
+              </Text>
+            </span>
+            <Switch
+              checked={draft.approvals.reuse}
+              onChange={(on) => set({approvals: {...draft.approvals, reuse: on}})}
+              aria-label="Use an approval already in place"
+              data-testid="settings-approval-reuse"
+            />
+          </div>
+          <div className={s.venue}>
+            <span className={s.venueName}>
+              <Text variant="small" weight={600}>
+                Revoke an unused approval
+              </Text>
+              <Text variant="meta" color="var(--dim)">
+                When a swap doesn&apos;t go out after its approval was granted, the approval is taken back (one more transaction). Off: it stays — revoke it later under
+                Approvals.
+              </Text>
+            </span>
+            <Switch
+              checked={!draft.approvals.keepUnspent}
+              onChange={(on) => set({approvals: {...draft.approvals, keepUnspent: !on}})}
+              aria-label="Revoke an unused approval"
+              data-testid="settings-approval-revoke"
             />
           </div>
         </div>
