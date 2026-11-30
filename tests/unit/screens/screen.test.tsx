@@ -2,7 +2,7 @@ import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from "@testing-library/react";
 import {useSyncExternalStore, type ReactNode} from "react";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
-import {DEFAULT_RUNTIME_CONFIG, PortsProvider, setRuntimeConfig} from "../../../src/config";
+import {DEFAULT_RUNTIME_CONFIG, PortsProvider, resetSlippageMemory, setRuntimeConfig} from "../../../src/config";
 import type {DepositTicket} from "../../../src/contracts/execution";
 import type {AppPorts} from "../../../src/contracts/ports";
 import type {WalletConnection, WalletOption, WalletsApi} from "../../../src/contracts/wallets";
@@ -44,6 +44,9 @@ const cta = () => screen.getByTestId("swap-review") as HTMLButtonElement;
 
 beforeEach(() => {
   setRuntimeConfig(DEFAULT_RUNTIME_CONFIG);
+  // Each test opens its pair on Auto: no slippage remembered by an earlier one (D58).
+  localStorage.removeItem("cp0x.swap.slippage.v1");
+  resetSlippageMemory();
 });
 
 afterEach(() => {

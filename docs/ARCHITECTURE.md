@@ -558,8 +558,8 @@ hooks (call them unconditionally). The recipient's "this is a contract" warning 
   Solana wallet `cp0x.solanaWallet.v1`, Tron wallet `cp0x.tronWallet.v1`, NEAR wallet `cp0x.nearWallet.v1`, the
   remembered TON wallet `cp0x.tonWallet.v1` and TON Connect's session `cp0x.tonconnect.*` (D11), the Settings sheet's
   overrides `cp0x.swap.settings.v1`, the connection mode and Custom endpoints `cp0x.swap.connection.v1`, Custom's venue
-  keys `cp0x.swap.keys.v1`, D30; the tokens imported by address `cp0x.swap.tokens.v1`, D39 — memory only on an IPFS path
-  gateway); every access in try/catch. One exception, not ours: once its modal was used, TON
+  keys `cp0x.swap.keys.v1`, D30; the tokens imported by address `cp0x.swap.tokens.v1`, D39, and the slippage chosen per
+  pair `cp0x.swap.slippage.v1`, D58 — both memory only on an IPFS path gateway); every access in try/catch. One exception, not ours: once its modal was used, TON
   Connect UI keeps `ton-connect-ui_wallet-info`, `ton-connect-ui_preferred-wallet` and
   `ton-connect-ui_last-selected-wallet-info` (the wallet picked there, for its "Recent" mark), unprefixed and without a
   guard; it falls back to memory when `localStorage` can't be read, the runtime builds it inside a try/catch (a
@@ -2058,6 +2058,17 @@ The owner's records themselves (IndexedDB in their browser) were not available: 
 known. Some were likely real stops — at 0.05 % slippage a thin token's swap is often refused by the venue's simulation
 after the approval, and the engine then asks the wallet to revoke that approval, a second confirmed transaction that
 reads like the swap went through.
+
+**D58 — Slippage remembered per pair (owner, 2026-11-30).** "If I already set a slippage for a pair, picking that pair
+again should bring it back, not Auto." config/slippageMemory.ts keeps the custom choices in `cp0x.swap.slippage.v1`
+(JSON `[pairKey, bps][]`, newest first, at most 50 pairs — the oldest dropped; every access in try/catch; memory only
+on an IPFS path gateway, like the imported tokens). One entry per pair in **either direction**: the key is the two token
+keys sorted (`<slug>:<contract | native>`, so a cross-network pair is one too) — DRV → USDC and its flip trade through
+the same thin pools, and a flip keeping the choice is what the owner expects. The form (useSwapForm) holds the choice
+with the pair it belongs to: a pair it hasn't seen yet opens on the remembered value, else Auto; choosing a custom value
+stores it, choosing Auto again forgets the pair. A custom slippage no longer follows the viewer to another pair within
+the page (before, it stayed until the page reloaded): Auto stays the default for every pair never customized. Values
+read back are held to the sheet's bounds (0.01 %–50 %, whole bps); another tab's write is read before a write.
 
 ## 5. Conventions
 

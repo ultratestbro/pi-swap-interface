@@ -78,4 +78,5 @@ export {formatHash, parseHash, readHash, setHashQuery, useHashRoute, type HashRo
 export {appActive} from "./focus";
 export {createTokenBucket, type TokenBucket} from "./pacing";
 export {USER_SETTINGS_KEY, readUserSettings, writeUserSettings} from "./userSettings";
+export {SLIPPAGE_MEMORY_CAP, SLIPPAGE_MEMORY_KEY, parseSlippageMemory, rememberSlippage, rememberedSlippage, resetSlippageMemory, slippagePairKey} from "./slippageMemory";
 export {PortsProvider, usePorts} from "./ports";
