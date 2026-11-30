@@ -37,8 +37,15 @@ export interface RouteView {
   nativeFee: bigint;
   /** Quote expiry, unix ms (0 = none). */
   validUntilMs: number;
-  /** Source gas in USD at most (approval included); null = not counted (non-EVM / unknown). */
+  /**
+   * Source gas in USD (approval included): what the route is expected to use when the quote states its gas
+   * (`gasEstimated`, swap2-core 0.18.0, D54), else at most; null = not counted (non-EVM / unknown).
+   */
   gasUsd: number | null;
+  /** The most the source gas can cost (the transaction's gas limit), when it is above `gasUsd`: the native balance is checked against it. */
+  gasMaxUsd?: number;
+  /** `gasUsd` is the venue's own estimate of the gas used ("gas ~$x"), not the bound ("gas ≤ $x"). */
+  gasEstimated?: true;
   /**
    * A signed order a solver sends (swap2-core 0.17.0 `Quote.gasless`, CoW's token sale, D48): no swap gas. `permit`:
    * the token offers a gas-free EIP-2612 permit for the allowance, so no approval transaction either (unless an open

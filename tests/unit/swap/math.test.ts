@@ -149,6 +149,8 @@ describe("etaLabel", () => {
     expect(gasBound(0.004)).toBe("gas < $0.01");
     expect(gasBound(0.01)).toBe("gas ≤ $0.01");
     expect(gasBound(1.234)).toBe("gas ≤ $1.23");
+    expect(gasBound(1.234, true)).toBe("gas ~$1.23");
+    expect(gasBound(0.004, true)).toBe("gas < $0.01");
   });
 });
 

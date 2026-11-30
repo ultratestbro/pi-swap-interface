@@ -482,3 +482,66 @@ describe("swapStatus", () => {
     expect(arrived.trackIntent).toHaveBeenCalledWith(expect.objectContaining({intentId: "dep-1"}));
   });
 });
+
+describe("one block per comparison round (swap2-core 0.18.0, D54)", () => {
+  /** A venue that records each request's blockNumber; `honours`: it prices at that block and names it, as Uniswap does. */
+  const pinning = (name: string, honours: boolean) => {
+    const seen: (string | undefined)[] = [];
+    const v = venue(name, {min: "4990000"});
+    const quote = v.getQuote.bind(v);
+    const p: CrossChainProvider = {
+      ...v,
+      ...(honours ? {honorsBlockNumber: true} : {}),
+      getQuote: async (params, sig) => {
+        seen.push(params.blockNumber);
+        const q = await quote(params, sig);
+        return q && honours && params.blockNumber ? {...q, blockNumber: params.blockNumber} : q;
+      },
+    };
+    return {p, seen};
+  };
+  const engineWith = (providers: CrossChainProvider[], block: () => Promise<string | null>) => {
+    const blockNumber = vi.fn(block);
+    return {engine: createQuoteEngine({providers: () => providers, gasPrice: async () => null, blockNumber}), blockNumber};
+  };
+
+  it("reads the source chain's block once and hands it to every venue of the round", async () => {
+    const uni = pinning("uniswap", true);
+    const api = pinning("lifi", false);
+    const {engine, blockNumber} = engineWith([uni.p, api.p], async () => "21000000");
+    const snap = await engine.quoteRoutes(live(), () => {});
+    expect(blockNumber).toHaveBeenCalledTimes(1);
+    expect(blockNumber).toHaveBeenCalledWith("eip155:42161");
+    expect(uni.seen).toEqual(["21000000"]);
+    expect(api.seen).toEqual(["21000000"]);
+    // The venue that honours it names the block, and its quote is kept.
+    expect(snap?.routes.map((r) => r.provider).sort()).toEqual(["lifi", "uniswap"]);
+  });
+
+  it("asks for no block when no venue of the round honours one", async () => {
+    const api = pinning("lifi", false);
+    const {engine, blockNumber} = engineWith([api.p], async () => "21000000");
+    await engine.quoteRoutes(live(), () => {});
+    expect(blockNumber).not.toHaveBeenCalled();
+    expect(api.seen).toEqual([undefined]);
+  });
+
+  it("quotes at \"latest\" when the block doesn't come (null, or a throw)", async () => {
+    for (const block of [async () => null, async () => Promise.reject(new Error("rpc down"))]) {
+      const uni = pinning("uniswap", true);
+      const {engine} = engineWith([uni.p], block);
+      const snap = await engine.quoteRoutes(live(), () => {});
+      expect(uni.seen).toEqual([undefined]);
+      expect(snap?.routes).toHaveLength(1);
+    }
+  });
+
+  it("never pins the review's re-quote: it prices the latest state", async () => {
+    const uni = pinning("uniswap", true);
+    const {engine, blockNumber} = engineWith([uni.p], async () => "21000000");
+    const res = await engine.requoteRoute(request(), {provider: "uniswap"});
+    expect(res.route?.provider).toBe("uniswap");
+    expect(blockNumber).not.toHaveBeenCalled();
+    expect(uni.seen).toEqual([undefined]);
+  });
+});

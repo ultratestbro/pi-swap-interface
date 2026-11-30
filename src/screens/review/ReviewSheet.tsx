@@ -137,7 +137,8 @@ export function ReviewSheet({open, draft, tokens, wallets, slippage, onClose, on
           amountIn: req.amountIn,
           sourceIsNative: from.contract === null,
           nativeFee: route.nativeFee,
-          gas: gasInNative(route.gasUsd, nativePrice, native.decimals),
+          // The most the gas can cost (its limit), not the expected figure the row shows (D54).
+          gas: gasInNative(route.gasMaxUsd ?? route.gasUsd, nativePrice, native.decimals),
           nativeBalance: BigInt(nativeToken.amount),
         })
       : 0n;

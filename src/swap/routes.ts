@@ -11,7 +11,7 @@
 import type {Swap2Refusal} from "@anywalletkit/protocol-swap2-core/errors";
 import type {RankedQuote} from "@anywalletkit/protocol-swap2-router/router";
 import type {PaySide, RouteRejection, RouteView, WebRoute} from "../contracts/routes";
-import type {QuoteGasLike} from "./gas";
+import {statedGas, type QuoteGasLike} from "./gas";
 import {orderSpender} from "./providerMeta";
 import {classifyRefusal} from "./refusals";
 import {routeKey} from "./routeKey";
@@ -33,7 +33,7 @@ export type QuoteLike = Pick<
   | "relativeValue"
   | "netValueUsd"
 > &
-  Partial<Pick<RankedQuote, "fees" | "txRequest" | "providerData" | "gasless">>;
+  Partial<Pick<RankedQuote, "fees" | "txRequest" | "providerData" | "gasless" | "gasEstimate" | "gasEstimateSource">>;
 
 const big = (v: string | undefined): bigint => (v && /^\d+$/.test(v) ? BigInt(v) : 0n);
 
@@ -42,8 +42,14 @@ const big = (v: string | undefined): bigint => (v && /^\d+$/.test(v) ? BigInt(v)
  * gasless orders are built only after the quote) still needs an ERC-20
  * source approved — for the venue's audited spender on that chain.
  */
-export function toRouteView(q: QuoteLike, source?: {chain: string; isToken: boolean}, gasUsd?: (q: QuoteGasLike) => number): RouteView {
+export function toRouteView(
+  q: QuoteLike,
+  source?: {chain: string; isToken: boolean},
+  gasUsd?: ((q: QuoteGasLike) => number) & {bound?: (q: QuoteGasLike) => number},
+): RouteView {
+  // web: the expected gas (the quote's own estimate when it states one, D54) and the most it can cost (its gas limit).
   const gas = gasUsd ? gasUsd(q) : 0;
+  const gasMax = gasUsd?.bound ? gasUsd.bound(q) : gas;
   return {
     provider: q.provider,
     sourceAmount: big(q.sourceAmount),
@@ -68,6 +74,8 @@ export function toRouteView(q: QuoteLike, source?: {chain: string; isToken: bool
     nativeFee: big(q.txRequest ? q.txRequest.nativeFee : q.providerData?.nativeFee),
     validUntilMs: q.validUntilMs ?? 0,
     gasUsd: gas > 0 ? gas : null,
+    ...(gasMax > gas ? {gasMaxUsd: gasMax} : {}),
+    ...(gas > 0 && statedGas(q) !== null && !(q.gasless && !q.txRequest) ? {gasEstimated: true as const} : {}),
     // protocol-swap2-cow 0.1.0 names it "offered" or "none" (both truthy as strings).
     ...(q.gasless && !q.txRequest ? {gasless: {permit: q.providerData?.permit === "offered"}} : {}),
   };

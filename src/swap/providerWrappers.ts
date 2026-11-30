@@ -59,6 +59,11 @@ export function delegate(p: CrossChainProvider, overrides: Partial<Omit<CrossCha
     // its Permit2 calls do anyway). Router 0.6.1 keeps it in its dispatch snapshot; a copy without it would let the
     // engine send the venue's quoted gas limit.
     ownGasEstimate: p.ownGasEstimate,
+    // swap2-core 0.18.0 (D54): a venue that prices on chain reads a round's quotes at its blockNumber and names it. And
+    // a venue whose spender must not keep an allowance on a chain (KyberSwap's generic-build routers) holds every
+    // execution there to an exact, revoked-when-unspent approval: a copy without it would drop that hold.
+    honorsBlockNumber: p.honorsBlockNumber,
+    exactAllowanceOnly: p.exactAllowanceOnly?.bind(p),
   };
   // Only members the original has: `"x" in provider` must agree with the original (the engine checks some by presence).
   for (const [k, v] of Object.entries(optional)) if (v !== undefined) Object.assign(out, {[k]: v});

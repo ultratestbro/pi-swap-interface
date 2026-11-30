@@ -253,6 +253,26 @@ describe("delegate", () => {
     const d = delegate({...fake("zeroex"), ownGasEstimate: true});
     expect(d.ownGasEstimate).toBe(true);
   });
+
+  it("keeps honorsBlockNumber and exactAllowanceOnly (swap2-core 0.18.0, D54), and adds neither to a venue without them", () => {
+    const seen: string[] = [];
+    const kyber = {
+      ...fake("kyberswap"),
+      honorsBlockNumber: true,
+      exactAllowanceOnly(this: {name: string}, chain: string) {
+        seen.push(`${this.name}:${chain}`);
+        return chain === "eip155:1";
+      },
+    };
+    const d = withQuoteGap(kyber, 10);
+    expect(d.honorsBlockNumber).toBe(true);
+    expect(d.exactAllowanceOnly?.("eip155:1")).toBe(true);
+    expect(d.exactAllowanceOnly?.("eip155:143")).toBe(false);
+    expect(seen).toEqual(["kyberswap:eip155:1", "kyberswap:eip155:143"]);
+    const plain = delegate(fake());
+    expect("honorsBlockNumber" in plain).toBe(false);
+    expect("exactAllowanceOnly" in plain).toBe(false);
+  });
 });
 
 describe("isWrapPair / narrowRoute", () => {

@@ -137,9 +137,12 @@ export function formatRate(r: number): string {
   return Number(r.toPrecision(4)).toString();
 }
 
-/** The gas bound a route row and the review show: "gas ≤ $0.03", or "gas < $0.01" under a cent (not "≤ <$0.01"). */
-export function gasBound(usd: number): string {
-  return usd < 0.01 ? "gas < $0.01" : `gas ≤ ${formatUsd(usd)}`;
+/**
+ * The gas a route row and the review show: the bound, "gas ≤ $0.03", or — `estimated`, the venue's own figure of the gas
+ * used (D54) — "gas ~$0.02"; "gas < $0.01" under a cent either way (not "≤ <$0.01").
+ */
+export function gasBound(usd: number, estimated = false): string {
+  return usd < 0.01 ? "gas < $0.01" : estimated ? `gas ~${formatUsd(usd)}` : `gas ≤ ${formatUsd(usd)}`;
 }
 
 /** "~40 s", "~3 min", "~1 h". */

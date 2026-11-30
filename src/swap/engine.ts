@@ -26,7 +26,7 @@ import type {QuoteRequest, RoutePick, RouteSnapshot, RoutesRequest, WebRoute} fr
 import {destTokenId, publicClient} from "../catalog";
 import {getRuntimeConfig, keyedOnly, proxySettled, proxyVenueLive} from "../config";
 import {chainByCaip2} from "../shared";
-import {gasPricer, ROUTER_RANKING, type QuoteGasLike} from "./gas";
+import {gasPricer, ROUTER_RANKING, type GasPricer} from "./gas";
 import {createVenueBackoff, type VenueBackoff} from "./limiter";
 import {lazyLoads} from "./omnistonLazy";
 import {KEYED_PREVIEW_VENUES, previewAddressing, previewBaseParams, previewSkip, scrubSamples} from "./preview";
@@ -165,6 +165,11 @@ export interface QuoteEngineDeps {
   providers: () => CrossChainProvider[];
   /** The source chain's gas price in wei; null off EVM or when it doesn't answer. */
   gasPrice?: (caip2: string) => Promise<bigint | null>;
+  /**
+   * The block a comparison round prices at on an EVM source chain (decimal digits, swap2-core 0.18.0
+   * `QuoteParams.blockNumber`, D54); null when it doesn't answer — the round then quotes at "latest", as before.
+   */
+  blockNumber?: (caip2: string) => Promise<string | null>;
   /** Venues that answered with a rate limit sit out until their wait is over (D29); default one per engine. */
   backoff?: VenueBackoff;
   /** What a round waits for (up to LAZY_WAIT_MS) before it picks the venues: providers still loading; null = none. */
@@ -214,7 +219,7 @@ export function createQuoteEngine(deps: QuoteEngineDeps): QuoteEngine {
   const backoff = deps.backoff ?? createVenueBackoff();
 
   /** USD gas per quote for this request's source (0 when unknown — ranking stays on price). Mobile engine.ts sourceGas. */
-  async function sourceGas(req: Pick<QuoteRequest, "from">, prices?: Prices): Promise<(q: QuoteGasLike) => number> {
+  async function sourceGas(req: Pick<QuoteRequest, "from">, prices?: Prices): Promise<GasPricer> {
     const evm = req.from.family === "evm";
     const wei = evm && deps.gasPrice ? await deps.gasPrice(req.from.caip2).catch(() => null) : null;
     const native = chainByCaip2(req.from.caip2)?.native.symbol;
@@ -265,9 +270,14 @@ export function createQuoteEngine(deps: QuoteEngineDeps): QuoteEngine {
 
     const source = {chain: req.from.caip2, isToken: req.from.contract !== null};
     publish({mode, routes: [], pending: [...asked], rejections: [], asked, venues});
-    const gas = await sourceGas(req, prices);
+    // One block per comparison round (D54): Uniswap, Curve and Balancer read every price of their quotes at it and name
+    // it, so their rows compare like for like; API-priced venues ignore it. Asked only when a venue in the round honours
+    // it, read alongside the gas price. Never on the review's re-quote (requoteRoute): that one prices the latest state.
+    const pins = req.from.family === "evm" && !!deps.blockNumber && providers.some((p) => p.honorsBlockNumber === true && asked.includes(p.name));
+    const [gas, block] = await Promise.all([sourceGas(req, prices), pins ? deps.blockNumber!(req.from.caip2).catch(() => null) : null]);
     if (!live()) return null;
     const native = sourceNative(req, prices);
+    const roundParams: QuoteParams = block ? {...params, blockNumber: block} : params;
 
     const valueUsd = prices && Object.keys(prices).length ? usdValue(prices, {gasUsd: (q) => gas(q)}) : undefined;
     const settled = new Set<string>();
@@ -385,7 +395,7 @@ export function createQuoteEngine(deps: QuoteEngineDeps): QuoteEngine {
     });
     rounder = new CrossChainRouter(observed, {...ROUTER_RANKING, ...(valueUsd ? {valueUsd} : {})});
     try {
-      const set = await rounder.getQuotes(params, {onUpdate: (s) => void (latest = s.quotes)});
+      const set = await rounder.getQuotes(roundParams, {onUpdate: (s) => void (latest = s.quotes)});
       if (!live()) return null;
       done = true;
       return set ? view(set.quotes, [], set.refusals) : view([], [], rounder.lastRefusals);
@@ -470,6 +480,33 @@ async function evmGasPrice(caip2: string): Promise<bigint | null> {
   }
 }
 
+const BLOCK_TIMEOUT_MS = 1_500;
+
+/**
+ * The block a comparison round prices at (D54): the head the catalog's public client sees, less one. One block back is
+ * what swap2-core's README advises on chains with fast blocks and trailing nodes (Monad, MegaETH, Arbitrum, Base); the
+ * page takes it on every chain, because the venues read through their own RPC lists and a node that hasn't seen the
+ * head yet refuses the quote (stale_node) rather than pricing it at "latest". The review re-quotes at "latest".
+ * Never cached: each round reads its own; null when the node doesn't answer in 1.5 s (the round quotes at "latest").
+ */
+async function evmBlockNumber(caip2: string): Promise<string | null> {
+  if (!caip2.startsWith("eip155:")) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const head = await Promise.race([
+      publicClient(Number(caip2.slice("eip155:".length))).getBlockNumber({cacheTime: 0}),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("timeout")), BLOCK_TIMEOUT_MS);
+      }),
+    ]);
+    return head > 0n ? (head - 1n).toString() : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 let registry: CrossChainProvider[] | null = null;
 
 /** Every enabled provider, built once per page from runtime config (D2). */
@@ -480,6 +517,7 @@ export function appProviders(): CrossChainProvider[] {
 const engine = createQuoteEngine({
   providers: appProviders,
   gasPrice: evmGasPrice,
+  blockNumber: evmBlockNumber,
   loading: lazyLoads,
   // Standard's proxy, read per preview round (config/standard.ts): never in Public, Custom or a build without the API.
   proxy: {settled: proxySettled, live: proxyVenueLive, keyedOnly},
