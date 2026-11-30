@@ -219,6 +219,12 @@ export async function loadRuntimeConfig(opts: LoadOptions = {}): Promise<Runtime
       // Previews: a viewer may switch them off, never on against the operator, and never loosen the operator's pacing.
       if (!operator.preview.enabled && config.preview.enabled) warnings.push("saved settings: preview prices stay off — the site's operator turned them off");
       config = {...config, preview: {...operator.preview, enabled: operator.preview.enabled && config.preview.enabled}};
+      // Spending from an allowance already in place gives up the token's cap at the input (D55): a viewer may switch it
+      // off, never on against the operator.
+      if (!operator.approvals.reuse && config.approvals.reuse) {
+        warnings.push("saved settings: using an approval already in place stays off — the site's operator turned it off");
+        config = {...config, approvals: {...config.approvals, reuse: false}};
+      }
     }
     // Custom mode's own RPCs go first in their lists (D30); like any saved RPC, the swap screen names them.
     if (saved?.mode === "custom") config = customOverlay(config, saved.custom);

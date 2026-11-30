@@ -2003,20 +2003,24 @@ the input — lowering theirs. Core 0.18.0's two options, under Settings → App
 - *Use an approval already in place* (`approvals.reuse`, on by default) → `allowanceReuse: "sufficient"` for that
   execution, only from an ERC-20 on an EVM chain through a venue in `APPROVAL_REUSE_VENUES` — those whose own check of
   the transaction they build refuses one that pulls other than the input (read at each installed release, 2026-11-30:
-  Fynd, KyberSwap, LI.FI, Uniswap v3/v4, Curve, Balancer, Stargate, CCTP, Relay, Across, THORChain). With a larger
+  Fynd, KyberSwap, Uniswap v3/v4, Curve, Balancer, Stargate, CCTP, Relay, Across, THORChain; LI.FI binds it too but is
+  left out: its Diamond is owner-upgradeable and standing approvals on it were drained in 2022 and 2024). With a larger
   allowance the token no longer caps the pull at the input; that venue check does (core README "Approvals"). An
   allowance covering the input gets no approval and is never lowered or revoked; a smaller one is approved to exactly
-  the input as before and, after a failure, put back where it was (0 or its old value). KyberSwap's owner-managed
-  routers (`exactAllowanceOnly`, 8 chains incl. Ethereum and Base) stay exact and revoked whatever the setting. 0x
-  (Permit2) and CoW keep their own rules.
+  the input as before and, after a failure, put back where it was (0 or its old value; mainnet USDT's reset to 0 is
+  not undone when the second approval is declined, as before). KyberSwap's owner-managed routers
+  (`exactAllowanceOnly`, 8 chains incl. Ethereum and Base) stay exact and revoked whatever the settings: the page
+  doesn't set either option there (`approvalPolicy`'s `exactOnly`, read as the engine reads it). 0x (Permit2) and CoW
+  keep their own rules. A viewer may switch reuse off, never on against the operator (runtime.ts).
 - *Revoke an unused approval* (on by default; off = `approvals.keepUnspent` → `revokeUnspentApproval: false`): an
   approval this swap granted and didn't spend stays; the error names it (`leftAllowance`).
 
 The gate: a plan's `reusedAllowance` must be one this execution asked for, of the reviewed token, to the reviewed
 spender — which must be one of the venue's pinned spenders, as an approval's would be — on this network, covering the
-input, with no approval beside it (`reusedAllowanceProblem`); otherwise nothing is signed. A restore (`planWrites`
-`restore`) may only lower an allowance this run granted (the CoW rule, D48), never raise it; in exact mode a revoke is
-still approve(0) only. The review reads the allowance once (`useApprovalInPlace`) and says "Already approved — your
+input, with no approval beside it (`reusedAllowanceProblem`); otherwise nothing is signed. A restore may only put back
+the exact allowance read at arm time, before the approval was sent (`Revoke.restoreTo`), and only on an allowance this
+run granted; in exact mode a revoke is still approve(0) only. Reviewed independently 2026-11-30 (no serious finding;
+its four hardening notes are in). The review reads the allowance once (`useApprovalInPlace`) and says "Already approved — your
 approval of N covers it" when the engine will skip it. Not yet: the route list still counts an approval's gas and
 shows "approval" for a route whose allowance is in place.
 

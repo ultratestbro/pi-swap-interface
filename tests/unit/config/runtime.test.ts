@@ -204,6 +204,17 @@ describe("loadRuntimeConfig", () => {
     warn.mockRestore();
   });
 
+  it("approvals (D55): a viewer may switch reuse off, never on against the operator; keepUnspent is theirs", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const file = (body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), {status: 200}));
+    const load = (body: unknown, userSettings: RuntimeConfigInput) =>
+      loadRuntimeConfig({url: "https://app.example/runtime-config.json", fetchImpl: file(body), buildTime: "", userSettings, location: {hash: "", search: "", pathname: "/"}});
+    expect((await load({}, {approvals: {reuse: false}})).approvals).toEqual({reuse: false, keepUnspent: false});
+    expect((await load({approvals: {reuse: false}}, {approvals: {reuse: true, keepUnspent: true}})).approvals).toEqual({reuse: false, keepUnspent: true});
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/approval already in place stays off/));
+    warn.mockRestore();
+  });
+
   it("previews: a viewer may switch them off, never on against the operator, never loosen the operator's pacing", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const file = (body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), {status: 200}));

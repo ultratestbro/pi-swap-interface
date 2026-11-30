@@ -117,7 +117,7 @@ export function ReviewSheet({open, draft, tokens, wallets, slippage, onClose, on
   const native = chain?.native;
   const route = phase.step === "executing" || phase.step === "issuing" || phase.step === "deposit" ? phase.route : requote.route;
   const stale = phase.step === "review" && !!route && isStale(route, now);
-  const approved = useApprovalInPlace(req, route ?? null);
+  const approved = useApprovalInPlace(req, route ?? null, phase.step === "review");
   const nativePrice = tokens.byKey.get(`${from.chain}:native`)?.priceUsd ?? (native ? tokens.prices[native.symbol] : undefined);
   // An EVM native with no price has no fee budget — such a swap isn't signed (execute swapFeeCap).
   const uncapped =

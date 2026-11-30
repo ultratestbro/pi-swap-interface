@@ -190,6 +190,8 @@ function rig(
     evmReads: () => o.reads ?? fakeReads(),
     evmRecheckMs: 1,
     approvals: o.approvals ?? {reuse: false, keepUnspent: false},
+    // The in-process venue is LI.FI-shaped (its pins); reuse is tested through it as if it were on the list.
+    reuseVenues: new Set(["lifi"]),
   };
   const phases: string[] = [];
   const run = () => executeSwap({from: FROM, to: TO, reviewed: o.r ?? reviewed, signer, onPhase: (p) => phases.push(p)}, deps);
@@ -613,11 +615,16 @@ describe("approvals: an allowance already in place, and one left unspent (swap2-
 
   it("reuse only through a venue whose check binds the input, from a token on an EVM chain", () => {
     const evm = {family: "evm" as const, contract: USDC_BASE};
-    expect(approvalPolicy(REUSE, "lifi", evm)).toEqual({reuseAllowance: true, keepUnspent: false});
-    expect(approvalPolicy(REUSE, "fynd", evm).reuseAllowance).toBe(true);
+    expect(approvalPolicy(REUSE, "fynd", evm)).toEqual({reuseAllowance: true, keepUnspent: false});
+    expect(approvalPolicy(REUSE, "uniswap", evm).reuseAllowance).toBe(true);
+    // LI.FI's Diamond is owner-upgradeable and its standing approvals were drained before: kept exact.
+    expect(approvalPolicy(REUSE, "lifi", evm).reuseAllowance).toBe(false);
     expect(approvalPolicy(REUSE, "mystery", evm).reuseAllowance).toBe(false);
-    expect(approvalPolicy(REUSE, "lifi", {family: "evm", contract: null})).toEqual({reuseAllowance: false, keepUnspent: false});
-    expect(approvalPolicy({reuse: true, keepUnspent: true}, "lifi", {family: "solana", contract: "So1"})).toEqual({reuseAllowance: false, keepUnspent: false});
+    expect(approvalPolicy(REUSE, "fynd", {family: "evm", contract: null})).toEqual({reuseAllowance: false, keepUnspent: false});
+    expect(approvalPolicy({reuse: true, keepUnspent: true}, "fynd", {family: "solana", contract: "So1"})).toEqual({reuseAllowance: false, keepUnspent: false});
+    // KyberSwap's owner-managed routers (exactAllowanceOnly): neither option, so the gate keeps revoke-to-0 only.
+    expect(approvalPolicy({reuse: true, keepUnspent: true}, "kyberswap", evm, true)).toEqual({reuseAllowance: false, keepUnspent: false});
+    expect(approvalPolicy(REUSE, "kyberswap", evm, false).reuseAllowance).toBe(true);
     expect(approvalPolicy({reuse: false, keepUnspent: true}, "mystery", evm)).toEqual({reuseAllowance: false, keepUnspent: true});
   });
 
@@ -642,6 +649,29 @@ describe("approvals: an allowance already in place, and one left unspent (swap2-
     expect(reusedAllowanceProblem(plan({amount: AMOUNT - 1n}), reviewed, true, pins)).toMatch(/doesn't cover/);
     expect(reusedAllowanceProblem(plan({}, [{token: USDC_LC, spender: ROUTER, amount: AMOUNT}] as never), reviewed, true, pins)).toMatch(/beside/);
     expect(reusedAllowanceProblem({fromChain: "eip155:8453", approvals: []} as unknown as Swap2ExecutionPlan, reviewed, false)).toBeNull();
+  });
+
+  it("an owner-managed spender (exactAllowanceOnly) runs exact whatever the settings: approve the input, a revoke to 0 only", async () => {
+    const before = AMOUNT / 4n;
+    const exact = venue();
+    const held = {...exact, name: "lifi", exactAllowanceOnly: () => true};
+    const {run, calls} = rig(held as typeof exact, {reads: fakeReads({getAllowance: async () => AMOUNT * 5n}), approvals: {reuse: true, keepUnspent: true}});
+    await run();
+    expect(sends(calls)[0]).toMatchObject({to: USDC_LC, data: approveData(ROUTER, AMOUNT)});
+    const declined = rig(held as typeof exact, {reads: fakeReads({getAllowance: async () => before}), wallet: declineSwap(2), approvals: {reuse: true, keepUnspent: true}});
+    await expect(declined.run()).rejects.toThrow();
+    expect(sends(declined.calls).map((c) => c.data)).toEqual([approveData(ROUTER, AMOUNT), DATA, approveData(ROUTER, 0n)]);
+  });
+
+  it("restore: only the value read before the approval goes through — not any value below what was granted", () => {
+    const gate = createSwapGate("eip155:8453");
+    const plan = {fromChain: "eip155:8453", approvals: [{token: USDC_LC, spender: ROUTER, amount: AMOUNT}], source: {kind: "call", to: ROUTER, data: DATA, value: 0n}} as unknown as Swap2ExecutionPlan;
+    const planned = planWrites(plan, undefined, undefined, {restore: true});
+    gate.arm(planned.writes, planned.revokes.map((r) => ({...r, restoreTo: AMOUNT / 4n})));
+    gate.recordGrant(USDC_LC, ROUTER, AMOUNT);
+    const approve = (amount: bigint) => ({chain: "eip155:8453", method: "sendTransaction" as const, raw: {to: USDC_LC, data: approveData(ROUTER, amount), value: 0n}});
+    expect(gate.consume(approve(AMOUNT - 1n))).toBe(false);
+    expect(gate.consume(approve(AMOUNT / 4n))).toBe(true);
   });
 
   it("restore: the gate lets a lower approve through only on an allowance this run granted, and never above it", () => {
