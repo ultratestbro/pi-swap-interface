@@ -77,7 +77,9 @@ function defaultEvmRpc(): Record<number, string[]> {
 export const DEFAULT_PROVIDERS: Readonly<Record<ProviderName, boolean>> = {
   uniswap: true,
   curve: true,
-  balancer: true,
+  // Off by default (2026-11-30): Balancer announced it is winding down and its path API (api-v3.balancer.fi) stopped
+  // answering — every round waited out its 8 s timeout. Still built when an operator or a viewer switches it on.
+  balancer: false,
   wrap: true,
   cow: true,
   kyberswap: true,

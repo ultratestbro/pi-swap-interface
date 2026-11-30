@@ -3,7 +3,7 @@
   "providers": {
     "uniswap": true,
     "curve": true,
-    "balancer": true,
+    "balancer": false,
     "wrap": true,
     "cow": true,
     "kyberswap": true,

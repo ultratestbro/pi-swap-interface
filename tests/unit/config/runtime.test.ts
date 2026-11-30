@@ -40,7 +40,7 @@ describe("parseRuntimeConfig", () => {
     });
     expect(warnings).toEqual([]);
     expect(config.providers.symbiosis).toBe(false);
-    expect(config.providers.balancer).toBe(true);
+    expect(config.providers.balancer).toBe(false); // off by default since Balancer's wind-down (2026-11-30)
     expect(config.providers.lifi).toBe(true);
     expect(config.api.lifi).toBe("https://lifi.example.org/v1");
     expect(config.api.relay).toBe(DEFAULT_RUNTIME_CONFIG.api.relay);

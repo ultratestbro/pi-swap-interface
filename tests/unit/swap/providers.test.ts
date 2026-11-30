@@ -172,23 +172,31 @@ beforeEach(() => {
 });
 
 describe("buildProviders: which providers", () => {
-  it("defaults build every venue but Fynd, in ask order: Balancer after Curve, Symbiosis after Relay, Omniston last", async () => {
+  it("defaults build every venue but Fynd and Balancer, in ask order: Symbiosis after Relay, Omniston last; Balancer after Curve when on", async () => {
     const names = buildProviders(DEFAULT_RUNTIME_CONFIG, stores(true)).map((p) => p.name);
-    expect(names).toEqual([...DEFAULT_ON_PROVIDERS]);
-    expect(names.slice(0, 3)).toEqual(["uniswap", "curve", "balancer"]);
+    expect(names).toEqual(DEFAULT_ON_PROVIDERS.filter((p) => p !== "balancer"));
+    expect(names.slice(0, 3)).toEqual(["uniswap", "curve", "wrap"]);
     expect(names.slice(names.indexOf("relay"), names.indexOf("relay") + 2)).toEqual(["relay", "symbiosis"]);
     expect(names.at(-1)).toBe("omniston");
     expect(new Set(names).size).toBe(names.length);
     // No Standard slot: no Fynd.
     expect(names).not.toContain("fynd");
     expect(fyndProvider).not.toHaveBeenCalled();
-    // Symbiosis, Balancer and Omniston are on by default (owner, 2026-11-12), each with its usual construction.
-    for (const p of ["symbiosis", "balancer", "omniston"] as const) expect(DEFAULT_RUNTIME_CONFIG.providers[p]).toBe(true);
+    // Symbiosis and Omniston are on by default (owner, 2026-11-12), each with its usual construction; Balancer off since
+    // its wind-down (2026-11-30) — built only when switched on (above).
+    for (const p of ["symbiosis", "omniston"] as const) expect(DEFAULT_RUNTIME_CONFIG.providers[p]).toBe(true);
+    expect(DEFAULT_RUNTIME_CONFIG.providers.balancer).toBe(false);
     expect(symbiosisProvider).toHaveBeenCalledOnce();
-    expect(balancerProvider).toHaveBeenCalledOnce();
+    expect(balancerProvider).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(omni.built).toBe(1));
     // Settings lists the venues in the same order (PROVIDER_KEYS = the defaults' keys), Standard's Fynd last.
     expect(PROVIDER_KEYS).toEqual([...DEFAULT_ON_PROVIDERS, ...STANDARD_ONLY_PROVIDERS]);
+  });
+
+  it("Balancer, switched on, is asked right after Curve", () => {
+    const names = buildProviders(withFlags({balancer: true}), stores(true)).map((p) => p.name);
+    expect(names.slice(0, 3)).toEqual(["uniswap", "curve", "balancer"]);
+    expect(balancerProvider).toHaveBeenCalledOnce();
   });
 
   it("an operator (or a viewer) can still switch Symbiosis, Balancer or Omniston off like any venue", async () => {
@@ -423,7 +431,7 @@ describe("buildProviders: options", () => {
 
   it("NEAR gets the configured paused corridors; Jupiter the Solana RPCs; Symbiosis is paced, Tron/BTC off; Balancer the RPC table", () => {
     const paused = {"eip155:10": "HOT omni-bridge corridor paused"};
-    buildProviders(withFlags({}, {nearIntents: {suspendedChains: paused}}), stores(true));
+    buildProviders(withFlags({balancer: true}, {nearIntents: {suspendedChains: paused}}), stores(true));
     expect(lastConfig(nearIntentsProvider)).toEqual({apiUrl: "https://1click.chaindefuser.com/v0", suspendedChains: paused});
     expect(lastConfig(jupiterProvider).rpcUrls).toEqual([...DEFAULT_RUNTIME_CONFIG.solanaRpc]);
     const sym = lastConfig(symbiosisProvider);

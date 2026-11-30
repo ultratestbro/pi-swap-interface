@@ -2069,6 +2069,11 @@ with the pair it belongs to: a pair it hasn't seen yet opens on the remembered v
 stores it, choosing Auto again forgets the pair. A custom slippage no longer follows the viewer to another pair within
 the page (before, it stayed until the page reloaded): Auto stays the default for every pair never customized. Values
 read back are held to the sheet's bounds (0.01 %–50 %, whole bps); another tab's write is read before a write.
+**D59 — Balancer off by default (2026-11-30).** Balancer announced it is winding down, and its path API
+(api-v3.balancer.fi) stopped answering: the connection opens, no answer comes, so every round on an EVM pair waited
+out Balancer's 8 s timeout and listed it under "Didn't quote" (seen with protocol-swap2-balancer 0.3.13 and 0.4.0 alike).
+`DEFAULT_PROVIDERS.balancer` is `false`; the module stays built when an operator's runtime config or a viewer's
+Settings switches it on, still asked right after Curve (D3's order).
 
 ## 5. Conventions
 
