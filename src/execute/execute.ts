@@ -20,6 +20,7 @@
  */
 import type {CrossChainRouter} from "@anywalletkit/protocol-swap2-router/router";
 import {RouterSwap2Protocol, type RouterSwap2Config} from "@anywalletkit/protocol-swap2-router/swap2/router";
+import type {CrossChainProvider} from "@anywalletkit/protocol-swap2-core/types";
 import type {Swap2ExecutionPlan, Swap2NativeFeeCeilingContext} from "@anywalletkit/protocol-swap2-core/swap2/base";
 import {ccAsset, ccAssetByToken, isTokenAddress} from "@anywalletkit/swap2-assets";
 import type {SwapToken} from "../contracts/domain";
@@ -91,6 +92,8 @@ export interface ExecuteDeps {
   nearReads?: (signer: NearSourceSigner) => NearReads;
   /** The viewer's approval settings (D55); default the runtime config's `approvals`. */
   approvals?: {reuse: boolean; keepUnspent: boolean};
+  /** The venues reuse applies to; default APPROVAL_REUSE_VENUES. */
+  reuseVenues?: ReadonlySet<string>;
 }
 
 /**
@@ -145,7 +148,6 @@ export const APPROVAL_REUSE_VENUES: ReadonlySet<string> = new Set([
   // Checked 2026-11-30 at each installed release: every one refuses a build that pulls other than the input.
   "fynd", // checkFyndTransaction: the calldata spends exactly amountIn (TychoRouterV3)
   "kyberswap", // the decoded amount and the input split equal amountIn; its generic-build routers stay exact anyway
-  "lifi", // checkSteps: the first step and the deposit steps at most the input (the Diamond)
   "uniswap", // v3: one exactInput(Single) leg of amountIn; v4: the SwapProxy pulls exactly the input, exact SETTLE
   "curve", // Router NG exchange sells exactly the input (selector pinned)
   "balancer", // the Vault enforces limits = exactly the input; every hop sells it
@@ -156,14 +158,33 @@ export const APPROVAL_REUSE_VENUES: ReadonlySet<string> = new Set([
   "thorchain", // depositWithExpiry of sourceAmount to the pinned router
 ]);
 
-/** This execution's approval policy (D55): the viewer's settings, reuse only from a token on an EVM chain through a venue above. */
+/**
+ * The venue holds its spender to exact, revoked approvals on this chain (swap2-core 0.18.0 `exactAllowanceOnly`:
+ * KyberSwap's owner-managed routers) — read as the engine reads it: a throw, or any answer but `false`, is yes.
+ */
+export function exactAllowanceOnlyOf(p: Pick<CrossChainProvider, "exactAllowanceOnly"> | undefined, chain: string): boolean {
+  if (!p?.exactAllowanceOnly) return false;
+  try {
+    return p.exactAllowanceOnly(chain) !== false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * This execution's approval policy (D55): the viewer's settings, only from a token on an EVM chain; reuse only through
+ * a venue above, and neither option where the venue holds its spender to exact approvals (`exactOnly`) — the engine
+ * would ignore them there, and the gate keeps its strict revoke-to-0 rule.
+ */
 export function approvalPolicy(
   settings: {reuse: boolean; keepUnspent: boolean},
   provider: string,
   from: Pick<SwapToken, "family" | "contract">,
+  exactOnly = false,
+  venues: ReadonlySet<string> = APPROVAL_REUSE_VENUES,
 ): {reuseAllowance: boolean; keepUnspent: boolean} {
-  const evmToken = from.family === "evm" && from.contract !== null;
-  return {reuseAllowance: evmToken && settings.reuse && APPROVAL_REUSE_VENUES.has(provider), keepUnspent: evmToken && settings.keepUnspent};
+  const evmToken = from.family === "evm" && from.contract !== null && !exactOnly;
+  return {reuseAllowance: evmToken && settings.reuse && venues.has(provider), keepUnspent: evmToken && settings.keepUnspent};
 }
 
 /**
@@ -259,7 +280,14 @@ export async function executeSwap(input: ExecuteSwapInput, deps: ExecuteDeps = {
     const tonBody = input.signer.family === "ton" ? (await import("./tonGate")).captureTonBody() : undefined;
 
     const rule = (deps.venueRule ?? venueRule)(reviewed.provider);
-    const policy = approvalPolicy(deps.approvals ?? getRuntimeConfig().approvals, reviewed.provider, from);
+    const router = deps.router ? deps.router(reviewed.provider) : appRouter().only(reviewed.provider);
+    const policy = approvalPolicy(
+      deps.approvals ?? getRuntimeConfig().approvals,
+      reviewed.provider,
+      from,
+      exactAllowanceOnlyOf(router.getProvider(reviewed.provider), reviewed.fromChain),
+      deps.reuseVenues,
+    );
     const tron = (deps.tronRule ?? tronRule)(reviewed.provider);
     let depositTo: string | undefined;
     let revokes: Revoke[] = [];
@@ -275,11 +303,13 @@ export async function executeSwap(input: ExecuteSwapInput, deps: ExecuteDeps = {
       const planned = planWrites(plan, boc, reviewed, {restore: policy.reuseAllowance});
       const s = plan.source;
       depositTo = s.kind === "call" ? s.to : s.kind === "token-transfer" ? s.recipient : undefined;
+      // Reuse (D55): a failed swap puts the allowance back to what it was before this execution's approval. Read it now,
+      // before anything is sent, so the gate lets exactly that value through — not any value below what was granted.
+      if (policy.reuseAllowance && planned.revokes.length) planned.revokes = await restoreTargets(account, planned.revokes);
       // The re-quote pass spends the allowance the first pass granted: its revoke stays armed.
       if (planned.revokes.length) revokes = planned.revokes;
       gate.arm(planned.writes, revokes);
     };
-    const router = deps.router ? deps.router(reviewed.provider) : appRouter().only(reviewed.provider);
     const protocol = new RouterSwap2Protocol(
       account,
       engineConfig({
@@ -312,6 +342,23 @@ export async function executeSwap(input: ExecuteSwapInput, deps: ExecuteDeps = {
       gate.disarm(); // never protocol.close(): the providers are shared (D2)
     }
   });
+}
+
+/** Each revoke's allowance as it stands before this execution's approval: the one value a restore may put back (D55). */
+async function restoreTargets(account: object, revokes: readonly Revoke[]): Promise<Revoke[]> {
+  const read = (account as {getAllowance?: (token: string, spender: string) => Promise<bigint>}).getAllowance;
+  if (typeof read !== "function") throw new SwapReviewMismatch("the allowance in place can't be read");
+  return Promise.all(
+    revokes.map(async (r) => {
+      let before: bigint;
+      try {
+        before = await read.call(account, r.token, r.spender);
+      } catch {
+        throw new SwapReviewMismatch("the allowance in place can't be read — nothing was signed");
+      }
+      return {...r, restoreTo: before};
+    }),
+  );
 }
 
 /** The raw engine account for the signer's family, checked, then gated. */

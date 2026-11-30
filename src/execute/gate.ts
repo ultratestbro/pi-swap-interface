@@ -90,11 +90,15 @@ export interface WriteIntent {
  */
 export const ARM_TTL_MS = 15 * 60_000;
 
-/** An allowance this execution may take back: to 0, or — `lower`, a CoW order's restore (D48) — to anything below what it granted. */
+/**
+ * An allowance this execution may take back: to 0, or — `lower`, a CoW order's restore (D48) — to anything below what
+ * it granted; with `restoreTo` (allowanceReuse's restore, D55) to exactly that value, read before the approval was sent.
+ */
 export interface Revoke {
   token: string;
   spender: string;
   lower?: true;
+  restoreTo?: bigint;
 }
 
 /** A write reached the account that the reviewed plan did not arm: refused before the wallet saw it. `answered`: nothing was sent. */
@@ -751,7 +755,7 @@ export function createSwapGate(chain: string, onSign?: (kind: "gpv2Permit" | "gp
           granted !== undefined &&
           ap.amount < granted &&
           toBig(r.value) === 0n &&
-          a.revokes.some((x) => x.lower && same(x.token, String(r.to)) && same(x.spender, ap.spender)) &&
+          a.revokes.some((x) => x.lower && same(x.token, String(r.to)) && same(x.spender, ap.spender) && (x.restoreTo === undefined || x.restoreTo === ap.amount)) &&
           matches({kind: "call", to: String(r.to), data: approveData(ap.spender, ap.amount), value: 0n}, intent.method, intent.raw)
         )
           return true;

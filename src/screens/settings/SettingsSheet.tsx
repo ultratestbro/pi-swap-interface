@@ -97,10 +97,11 @@ function inputOf(d: Draft): RuntimeConfigInput {
   const out: RuntimeConfigInput = {};
   if (Object.keys(d.providers).length) out.providers = d.providers;
   if (d.previewOff) out.preview = {enabled: false};
-  // Only what differs from the defaults is saved, so a later default reaches viewers who never touched it.
+  // Only a switch the viewer turned away from the default is saved, so a later default reaches viewers who never touched
+  // it; reuse can only be saved off (never on against the operator, runtime.ts).
   const approvals: Partial<RuntimeConfig["approvals"]> = {};
-  if (d.approvals.reuse !== DEFAULT_RUNTIME_CONFIG.approvals.reuse) approvals.reuse = d.approvals.reuse;
-  if (d.approvals.keepUnspent !== DEFAULT_RUNTIME_CONFIG.approvals.keepUnspent) approvals.keepUnspent = d.approvals.keepUnspent;
+  if (!d.approvals.reuse) approvals.reuse = false;
+  if (d.approvals.keepUnspent) approvals.keepUnspent = true;
   if (Object.keys(approvals).length) out.approvals = approvals;
   if (d.connection.mode === "standard") return out;
   const api: Partial<RuntimeConfig["api"]> = {};
@@ -240,6 +241,7 @@ function SettingsForm({onClose}: {onClose(): void}) {
   const venueOn = (p: ProviderName) => draft.providers[p] ?? effective.providers[p];
   // Off on this page although this browser didn't turn it off: the site's operator did, and a viewer can't undo that.
   const previewOperatorOff = !effective.preview.enabled && readUserSettings()?.preview?.enabled !== false;
+  const reuseOperatorOff = !effective.approvals.reuse && readUserSettings()?.approvals?.reuse !== false;
   const standardOnly = new Set<ProviderName>(STANDARD_ONLY_PROVIDERS);
   // A build without a cp0x API has no Standard mode: its Standard-only venues (Fynd, 0x, Across) can never be asked here.
   const hasStandard = connectionModes(pageConnection().api).includes("standard");
@@ -336,7 +338,8 @@ function SettingsForm({onClose}: {onClose(): void}) {
               </Text>
             </span>
             <Switch
-              checked={draft.approvals.reuse}
+              checked={!reuseOperatorOff && draft.approvals.reuse}
+              disabled={reuseOperatorOff}
               onChange={(on) => set({approvals: {...draft.approvals, reuse: on}})}
               aria-label="Use an approval already in place"
               data-testid="settings-approval-reuse"
