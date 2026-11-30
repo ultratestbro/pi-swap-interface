@@ -10,12 +10,9 @@ import type {QuoteRequest, WebRoute} from "../../contracts/routes";
 import {getRuntimeConfig} from "../../config";
 import {publicClient} from "../../catalog";
 import {appProviders, ORDER_VENUES, PERMIT2_VENUES} from "../../swap";
-import {approvalPolicy, exactAllowanceOnlyOf} from "../../execute/execute";
+import {approvalPolicy, approvalSkipped, exactAllowanceOnlyOf} from "../../swap/approvals";
 
-/** Whether the engine will skip the approval for this allowance: exactly the input, or covering it when reuse is on. */
-export function approvalSkipped(allowance: bigint, amountIn: bigint, reuse: boolean): boolean {
-  return allowance === amountIn || (reuse && allowance > amountIn);
-}
+export {approvalSkipped} from "../../swap/approvals";
 
 
 /**

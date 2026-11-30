@@ -2075,6 +2075,16 @@ out Balancer's 8 s timeout and listed it under "Didn't quote" (seen with protoco
 `DEFAULT_PROVIDERS.balancer` is `false`; the module stays built when an operator's runtime config or a viewer's
 Settings switches it on, still asked right after Curve (D3's order).
 
+**D60 — The route list knows an approval already in place (2026-11-30).** D55 skipped the approval at Confirm, but the
+list still said "approval" and charged its 55 000 gas in the ranking. A live round on a wallet-paid ERC-20 now reads,
+alongside the gas price and the block, the wallet's allowance to every asked venue's spenders (`spenders(chain)`, plus
+an order venue's `orderSpender`) in one multicall (`evmAllowances`, 1.5 s). A route whose spender's allowance makes the
+engine skip the approval under D55's policy (`approvalInPlace` in `swap/approvals.ts`: exactly the input through any
+venue; covering it through a reuse venue with reuse on and not held to exact approvals; never CoW's or 0x's Permit2)
+shows "approved" instead of "approval", and neither gas figure counts the approval. The review's re-quote reads the
+picked venue's the same way. Previews (no owner), native and deposit sources read nothing; a failed or late read
+leaves every route with its approval. The policy moved to `swap/approvals.ts`; `execute.ts` re-exports it.
+
 ## 5. Conventions
 
 - **TypeScript**: strict, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` (use `import type`). Named exports

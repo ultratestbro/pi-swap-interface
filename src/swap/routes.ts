@@ -45,7 +45,7 @@ const big = (v: string | undefined): bigint => (v && /^\d+$/.test(v) ? BigInt(v)
 export function toRouteView(
   q: QuoteLike,
   source?: {chain: string; isToken: boolean},
-  gasUsd?: ((q: QuoteGasLike) => number) & {bound?: (q: QuoteGasLike) => number},
+  gasUsd?: ((q: QuoteGasLike) => number) & {bound?: (q: QuoteGasLike) => number; approved?: (q: QuoteGasLike) => boolean},
 ): RouteView {
   // web: the expected gas (the quote's own estimate when it states one, D54) and the most it can cost (its gas limit).
   const gas = gasUsd ? gasUsd(q) : 0;
@@ -75,6 +75,8 @@ export function toRouteView(
     validUntilMs: q.validUntilMs ?? 0,
     gasUsd: gas > 0 ? gas : null,
     ...(gasMax > gas ? {gasMaxUsd: gasMax} : {}),
+    // web: the route's approval is already in place (D55) — the row says so, and its gas counts none.
+    ...(gasUsd?.approved?.(q) ? {approvalInPlace: true as const} : {}),
     ...(gas > 0 && statedGas(q) !== null && !(q.gasless && !q.txRequest) ? {gasEstimated: true as const} : {}),
     // protocol-swap2-cow 0.1.0 names it "offered" or "none" (both truthy as strings).
     ...(q.gasless && !q.txRequest ? {gasless: {permit: q.providerData?.permit === "offered"}} : {}),
