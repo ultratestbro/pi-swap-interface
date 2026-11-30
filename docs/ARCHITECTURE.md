@@ -1962,6 +1962,39 @@ make it spend). Checked live 2026-11-27 (dry quotes, read-only): both rows on Et
 `approvalAddress` the SwapProxy for a token input; on Monad v4 quoted 100 MON → AUSD at 0 bps impact where v3's pool
 lost 19%. Cost: about 1.03–1.14× a v3-only quote's JSON-RPC calls, over the same RPC table.
 
+**D54 — One block per comparison round, and routes ranked on the gas they use (2026-11-30).** The SDK release of
+2026-11-29 (protocol-swap2-core 0.18.0, router 0.9.0, every module bumped). Two things change on the page; execution
+makes exactly 0.17.0's calls (the core checks that against the 0.17.0 tarball, scenario by scenario).
+
+- *Block.* A comparison round (live or preview) on an EVM source reads the chain's head once (`evmBlockNumber`, the
+  catalog's public client, 1.5 s) and passes head − 1 as `QuoteParams.blockNumber` to every venue of the round — only
+  when a venue in it honours the field (`honorsBlockNumber`: Uniswap v3/v4, Curve, Balancer), read alongside the gas
+  price. Those venues read every price of their quotes at that block and name it (`Quote.blockNumber`; the router
+  refuses a quote naming another), so their rows compare like for like; API-priced venues ignore it. One block back on
+  every chain, not only where the core's README advises it (Monad, MegaETH, Arbitrum, Base): the venues read through
+  their own RPC lists, and a node that hasn't seen the head yet refuses the quote (`stale_node`) rather than price it
+  at "latest". No answer: the round quotes at "latest", as before. The review's re-quote (`requoteRoute`) and the
+  execution never pass a block: they price the latest state. Deployment checks, simulations and gas estimates stay at
+  "latest" whatever the field says. `delegate()` keeps `honorsBlockNumber` (and `exactAllowanceOnly`, below).
+- *Gas.* Quotes carry `gasEstimate` / `gasEstimateSource` — the gas the source transaction is expected to use, without
+  the venue's headroom or the approval (Fynd's `gas_estimate`, KyberSwap's `routeSummary.gas`, 0x's `gas`, LI.FI's
+  simulated SEND, Uniswap's quoter figure + measured overhead, Curve's, Balancer's and Wrap's tables, CoW eth-flow's
+  measured 56 228). The auction and the row now count it (`routeGasExpected`, held to [21 000, 3 000 000] as the
+  router's `useGasEstimate` holds it, + 55 000 for an approval), shown as "gas ~$x"; a quote without one keeps its
+  bound ("gas ≤ $x"). So Fynd is no longer charged its limit's ×1.3 + 80 000, and a dry KyberSwap quote is charged its
+  stated gas rather than a flat 200 000 — the 2026-11-27 Ethereum case where Fynd lost on padding. Venue figures are
+  passed on as stated (0x's and KyberSwap's run about a third above the gas used, core README "Gas"). The review's
+  native-balance check still reserves the bound (`gasMaxUsd`, the gas limit), never the estimate. Gas price is still
+  `eth_gasPrice`.
+- *Not yet used:* `allowanceReuse` / `revokeUnspentApproval` (a reused allowance, an unspent approval left in place)
+  change what the wallet is asked to sign, so they come with the gate's review of them, separately. KyberSwap's
+  `exactAllowanceOnly` already reaches the engine through `delegate()`.
+
+Checked live 2026-11-30 (dry quotes, keyless, node): Ethereum USDT → USDC, Arbitrum USDC → USDT, Base USDC → WETH, two
+rounds each — Uniswap v3 and v4 and Curve quoted at the round's block on all three, no `stale_node`; every EVM row but
+CoW's token sale (an approval only) showed an estimate. Balancer timed out in every round, with 0.3.13 at "latest"
+too: not this change.
+
 ## 5. Conventions
 
 - **TypeScript**: strict, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` (use `import type`). Named exports

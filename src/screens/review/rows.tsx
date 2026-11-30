@@ -81,7 +81,7 @@ export function reviewRows({req, route, from, to, native, slippage}: ReviewRowsI
       v: route.feeUsd > 0 ? formatUsd(route.feeUsd) : "In the price",
       note:
         route.gasUsd !== null
-          ? `+ ${gasBound(route.gasUsd)} in ${nativeSymbol}`
+          ? `+ ${gasBound(route.gasUsd, route.gasEstimated)} in ${nativeSymbol}`
           : route.gasless
             ? "no gas — a solver sends it"
             : `+ network fee in ${nativeSymbol}`,
