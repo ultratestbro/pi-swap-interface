@@ -9,7 +9,7 @@
 import {useMemo, useState} from "react";
 import type {Pair, SwapToken} from "../../contracts/domain";
 import type {SwapTokensState} from "../../contracts/ports";
-import {getRuntimeConfig, setHashQuery, usePorts} from "../../config";
+import {getRuntimeConfig, rememberSlippage, rememberedSlippage, setHashQuery, slippagePairKey, usePorts} from "../../config";
 import {chainBySlugWeb, checkRecipient, defaultPair, flipPair, pickSide} from "../../catalog";
 import {
   DEFAULT_SLIPPAGE_BPS,
@@ -104,8 +104,8 @@ export function useSwapForm(tokens: SwapTokensState, preset: FormPreset, hasWall
   const [toOther, setToOtherState] = useState(false);
   const [recipientText, setRecipientTextState] = useState("");
   const [refundText, setRefundTextState] = useState(preset.refund ?? "");
-  /** null = auto (per pair). */
-  const [slippage, setSlippage] = useState<number | null>(null);
+  /** The pair's slippage choice: null = auto (per pair); a custom one is remembered per pair in this browser (D58). */
+  const [slip, setSlip] = useState<{pair: string | null; bps: number | null}>({pair: null, bps: null});
   /** Why the last paste was refused (the field kept its value); cleared by the next edit. */
   const [pasteNote, setPasteNote] = useState<string | null>(null);
 
@@ -120,7 +120,16 @@ export function useSwapForm(tokens: SwapTokensState, preset: FormPreset, hasWall
   const to = pair ? tokens.byKey.get(pair.receive) : undefined;
   const amountIn = from ? parseUnits(text, from.decimals) : null;
   const autoBps = from && to ? autoSlippageBps(slippageSymbol(from), slippageSymbol(to), from.caip2 === to.caip2) : DEFAULT_SLIPPAGE_BPS;
+  // Another pair (or the first): the custom slippage remembered for it, else Auto (D58).
+  const slipPair = from && to ? slippagePairKey(from.key, to.key) : null;
+  const slippage = slip.pair === slipPair ? slip.bps : from && to ? rememberedSlippage(from.key, to.key) : null;
+  if (slip.pair !== slipPair) setSlip({pair: slipPair, bps: slippage});
   const slippageBps = slippage ?? autoBps;
+  /** The viewer's choice for this pair: kept in this browser, Auto (null) forgets it. */
+  const setSlippage = (bps: number | null) => {
+    setSlip({pair: slipPair, bps});
+    if (from && to) rememberSlippage(from.key, to.key, bps);
+  };
   const balance = from && from.balance === "loaded" ? BigInt(from.amount) : null;
   const problem = balance !== null ? balanceProblem(amountIn, balance) : null;
 

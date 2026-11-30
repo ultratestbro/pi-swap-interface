@@ -2,8 +2,8 @@
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
 import {act, renderHook} from "@testing-library/react";
 import type {ReactNode} from "react";
-import {describe, expect, it} from "vitest";
-import {PortsProvider} from "../../../src/config";
+import {beforeEach, describe, expect, it} from "vitest";
+import {PortsProvider, resetSlippageMemory} from "../../../src/config";
 import type {SwapTokensState} from "../../../src/contracts/ports";
 import {DEMO_EVM_ADDRESS, demoPorts, demoSwapTokens} from "../../../src/mocks";
 import {TOKEN_BY_KEY} from "../../../src/catalog";
@@ -81,6 +81,46 @@ describe("useSwapForm", () => {
     const {result, rerender} = renderHook(({t}) => useSwapForm(t, {amount: ""}, true), {wrapper, initialProps: {t: streaming(ARB_USDC)}});
     rerender({t: streaming(ARB_ETH)});
     expect(result.current.pair?.pay).toBe(ARB_ETH);
+  });
+
+  describe("slippage per pair (D58)", () => {
+    beforeEach(() => {
+      localStorage.clear();
+      resetSlippageMemory();
+    });
+    const ARB_USDT0 = "arbitrum:0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9";
+
+    it("a pair keeps its custom slippage; another pair starts on Auto; picking the pair again (either way) restores it", () => {
+      const {result} = renderHook(() => useSwapForm(streaming(ARB_USDC), {amount: ""}, true), {wrapper});
+      act(() => result.current.setPair({pay: ARB_USDC, receive: ARB_ETH}));
+      expect(result.current.slippage).toBeNull();
+      act(() => result.current.setSlippage(1));
+      expect(result.current.slippageBps).toBe(1);
+      act(() => result.current.setPair({pay: ARB_USDC, receive: ARB_USDT0}));
+      expect(result.current.to?.key).toBe(ARB_USDT0);
+      expect(result.current.slippage).toBeNull();
+      expect(result.current.slippageBps).toBe(result.current.autoBps);
+      act(() => result.current.setPair({pay: ARB_USDC, receive: ARB_ETH}));
+      expect(result.current.slippage).toBe(1);
+      act(() => result.current.flip());
+      expect(result.current.slippage).toBe(1);
+    });
+
+    it("a new page opens the pair on what was chosen for it; Auto again forgets it", () => {
+      const first = renderHook(() => useSwapForm(streaming(ARB_USDC), {amount: ""}, true), {wrapper});
+      act(() => first.result.current.setPair({pay: ARB_USDC, receive: ARB_ETH}));
+      act(() => first.result.current.setSlippage(30));
+      resetSlippageMemory();
+      const again = renderHook(() => useSwapForm(streaming(ARB_USDC), {amount: ""}, true), {wrapper});
+      act(() => again.result.current.setPair({pay: ARB_USDC, receive: ARB_ETH}));
+      expect(again.result.current.slippageBps).toBe(30);
+      act(() => again.result.current.setSlippage(null));
+      expect(again.result.current.slippage).toBeNull();
+      resetSlippageMemory();
+      const third = renderHook(() => useSwapForm(streaming(ARB_USDC), {amount: ""}, true), {wrapper});
+      act(() => third.result.current.setPair({pay: ARB_USDC, receive: ARB_ETH}));
+      expect(third.result.current.slippage).toBeNull();
+    });
   });
 
   it("a pasted '1,234.56' is 1234.56; an ambiguous one is refused with a note and the field keeps its value", () => {
