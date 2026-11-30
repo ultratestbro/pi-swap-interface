@@ -8,14 +8,14 @@ import type {WalletClient} from "viem";
 import {base} from "viem/chains";
 import {CrossChainRouter} from "@anywalletkit/protocol-swap2-router/router";
 import {leftAllowanceOf} from "@anywalletkit/protocol-swap2-core/swap2/base";
-import {Swap2InFlightError, Swap2InsufficientGasError} from "@anywalletkit/protocol-swap2-core/errors";
+import {Swap2InFlightError, Swap2InsufficientGasError, Swap2MaybeSentError} from "@anywalletkit/protocol-swap2-core/errors";
 import type {Swap2ExecutionPlan} from "@anywalletkit/protocol-swap2-core/swap2/base";
 import type {CrossChainProvider, Quote, UnsignedTx} from "@anywalletkit/protocol-swap2-core/types";
 import type {SwapToken} from "../../../src/contracts/domain";
 import type {EvmSourceSigner, ReviewedSwap} from "../../../src/contracts/execution";
-import {evmEngineAccount, type EvmChainReads, type EvmReads} from "../../../src/execute/accounts/evm";
+import {evmEngineAccount, unsureSwapSend, type EvmChainReads, type EvmReads} from "../../../src/execute/accounts/evm";
 import {gateAccount} from "../../../src/execute/accounts/gated";
-import {WALLET_DECLINED_TEXT, swapErrorText} from "../../../src/execute/errors";
+import {WALLET_DECLINED_TEXT, maybeSent, swapErrorText} from "../../../src/execute/errors";
 import {approvalPolicy, engineConfig, executeSwap, nativeFeeCeiling, type ExecuteDeps} from "../../../src/execute/execute";
 import {approveData, createSwapGate, planWrites, reusedAllowanceProblem, SwapGateRefusal, SwapReviewMismatch} from "../../../src/execute/gate";
 
@@ -284,6 +284,56 @@ describe("executeSwap through the gate (real engine, fake wallet)", () => {
     expect(swapErrorText(e, "ETH")).toBe(WALLET_DECLINED_TEXT);
     expect(sends(calls)).toHaveLength(3);
     expect(sends(calls)[2]).toMatchObject({to: USDC_LC, data: approveData(ROUTER, 0n), value: 0n});
+  });
+
+  it("an error from the wallet that proves nothing, on the swap itself, is a maybe-sent broadcast: no revoke, no 'not sent' (D57)", async () => {
+    const w = fakeWallet({
+      onSend: (n) => {
+        if (n === 2) throw Object.assign(new Error("Internal JSON-RPC error."), {code: -32603});
+      },
+    });
+    const {run, calls} = rig(venue(), {wallet: w});
+    const e = await run().catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(Swap2MaybeSentError);
+    expect(maybeSent(e)).not.toBeNull();
+    // The swap may have spent the allowance: the engine asks for no revoke.
+    expect(sends(calls)).toHaveLength(2);
+  });
+
+  it("a node refusal of the swap (no funds for gas) still proves nothing was sent: not-sent, the allowance revoked", async () => {
+    const w = fakeWallet({
+      onSend: (n) => {
+        if (n === 2) throw Object.assign(new Error("insufficient funds for gas * price + value"), {code: -32000});
+      },
+    });
+    const {run, calls} = rig(venue(), {wallet: w});
+    const e = await run().catch((x: unknown) => x);
+    expect(e).not.toBeInstanceOf(Swap2MaybeSentError);
+    expect(swapErrorText(e, "ETH")).toMatch(/^Not enough ETH/);
+    expect(sends(calls)).toHaveLength(3);
+    expect(sends(calls)[2]).toMatchObject({data: approveData(ROUTER, 0n)});
+  });
+
+  it("an approval that errors keeps the old rule (only the swap's own call is read as maybe sent)", async () => {
+    const w = fakeWallet({
+      onSend: (n) => {
+        if (n === 1) throw Object.assign(new Error("Internal JSON-RPC error."), {code: -32603});
+      },
+    });
+    const {run, calls} = rig(venue(), {wallet: w});
+    const e = await run().catch((x: unknown) => x);
+    expect(e).not.toBeInstanceOf(Swap2MaybeSentError);
+    expect(sends(calls).map((a) => a.data)).not.toContain(DATA);
+  });
+
+  it("unsureSwapSend leaves rejections, answered and maybe-sent errors, and node refusals as they are", () => {
+    const flagged = (e: unknown) => (e as {maybeSent?: unknown}).maybeSent === true;
+    expect(flagged(unsureSwapSend(Object.assign(new Error("User rejected the request."), {code: 4001})))).toBe(false);
+    expect(flagged(unsureSwapSend(Object.assign(new Error("no"), {answered: true})))).toBe(false);
+    expect(flagged(unsureSwapSend(new Error("outer", {cause: Object.assign(new Error("x"), {name: "InsufficientFundsError"})})))).toBe(false);
+    expect(flagged(unsureSwapSend(new Error("execution reverted: Return amount is not enough")))).toBe(false);
+    expect(flagged(unsureSwapSend(new Error("nonce too low")))).toBe(true);
+    expect(flagged(unsureSwapSend(new Error("Internal JSON-RPC error.")))).toBe(true);
   });
 
   it("a rejected approval leaves nothing to revoke: no second prompt", async () => {

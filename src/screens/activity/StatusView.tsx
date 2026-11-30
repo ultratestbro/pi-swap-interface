@@ -13,7 +13,7 @@ import type {WalletFamily, WalletsApi} from "../../contracts/wallets";
 import {usePorts} from "../../config";
 import {chainByCaip2Web, formatAmount, shortAddress, txUrl} from "../../catalog";
 import {routeName} from "../../swap";
-import {isFinal, isLocalId, isUntrackedMaybeSent, statusView, swapSteps} from "../../activity";
+import {endedAtSource, isFinal, isLocalId, isUntrackedMaybeSent, statusView, swapSteps} from "../../activity";
 import {swapErrorText} from "../../execute";
 import {Button, LinkButton, ProviderLogo, SheetHeader, SwapSteps, Tag, Text, TxReviewCard} from "../../ui";
 import {DepositDetails} from "../review/DepositPanel";
@@ -205,7 +205,7 @@ export function StatusView({id, wallets, onClose, onBack, onTryAgain, onConnect}
       ) : null}
       <div className={s.actions}>
         {submitting ? <Button block title="Continue in background" onClick={onClose} data-testid="swap-background" /> : null}
-        {stopped && r.fromKey && r.toKey ? <Button block title="Try again" onClick={() => onTryAgain(r)} data-testid="swap-try-again" /> : null}
+        {(stopped || endedAtSource(r)) && r.fromKey && r.toKey ? <Button block title="Try again" onClick={() => onTryAgain(r)} data-testid="swap-try-again" /> : null}
         {r.status === "action-required" && owner && !preview ? (
           <Button block title={`Claim on ${toName}`} loading={busy === "claim"} onClick={() => void askClaim()} data-testid="swap-claim" />
         ) : null}
