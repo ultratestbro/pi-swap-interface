@@ -106,6 +106,7 @@ The venues are independent services with their own rules, and cp0x cannot change
 | LI.FI | bridge and DEX aggregator (EVM, Solana) | LI.FI API | API | on |
 | Relay | cross-chain fills | Relay API | API | on |
 | Symbiosis | cross-chain swaps between EVM chains, to Tron and to TON, and from a TON wallet's USDT to EVM chains | Symbiosis API (paced to 1 request/s; in Standard mode through cp0x's proxy while cp0x holds its key) | API | on |
+| Layerswap | transfers between networks (EVM, Solana, TON and on to Tron and Bitcoin), paid from EVM through Layerswap's Depository, from Solana or from TON; Layerswap pays out from its own liquidity or refunds | Layerswap API, straight from your browser with no key; the swap it creates is read back and checked against your request, and the deposit (the Depository call rebuilt, the Solana transaction read, TON's memo) checked before you sign | API | on |
 | Jupiter | Solana swaps | Jupiter API | API | on |
 | Omniston (STON.fi) | HTLC orders between EVM chains and TON, including from a TON wallet's USDT to EVM chains; TON ↔ USDT swaps on TON through pinned STON.fi and DeDust contracts | Omniston WebSocket (needs site storage) | API | on |
 | Fynd (Propeller Heads) | same-chain swaps over Tycho-indexed pools, settled through the Tycho router | Fynd API, through cp0x's proxy | API | Standard mode only |
@@ -285,7 +286,7 @@ key in it.** An RPC key is only acceptable if its provider restricts it to your 
 | key | default | what it does |
 |---|---|---|
 | `demo` | `false` | Fixtures only: no wallets, no network. |
-| `providers.<name>` | `true` | Build that venue at all (`false` switches it off). Names: `uniswap curve balancer wrap cow kyberswap usdt0 cctp thorchain chainflip near_intents lifi relay symbiosis jupiter omniston fynd zeroex across` (`fynd`, `zeroex` and `across` are built only in Standard mode; `balancer` is off by default since Balancer's wind-down, 2026-11-30). |
+| `providers.<name>` | `true` | Build that venue at all (`false` switches it off). Names: `uniswap curve balancer wrap cow kyberswap usdt0 cctp thorchain chainflip near_intents lifi relay symbiosis layerswap jupiter omniston fynd zeroex across` (`fynd`, `zeroex` and `across` are built only in Standard mode; `balancer` is off by default since Balancer's wind-down, 2026-11-30). |
 | `evmRpc.<chainId>` | public RPCs per chain | JSON-RPC URLs tried in order. Used for balances, simulation, provider reads and the wallet's chain definitions. |
 | `solanaRpc` | publicnode, solanavibestation | Solana RPCs tried in order. `api.mainnet-beta.solana.com` is left out because it refuses browser origins. |
 | `nearRpc` | FastNear | NEAR RPCs tried in order, asked directly in every mode, only once a NEAR wallet is connected. `[]` = no NEAR reads: balances stay unknown and a NEAR wallet's deposits are refused before signing. |

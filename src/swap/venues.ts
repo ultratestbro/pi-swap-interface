@@ -41,6 +41,9 @@ export const VENUE_TRUST: Readonly<Record<string, VenueTrust>> = {
   cow: "provider-api",
   // KyberSwap's API routes and builds; the router call is decoded here, held to the request and simulated before signing.
   kyberswap: "provider-api",
+  // Layerswap's API quotes and creates the swap; its record is read back and held to the request, and the deposit (the
+  // pinned Depository call rebuilt here, Solana's transaction read, TON's memo) checked before every signature (D64).
+  layerswap: "provider-api",
 };
 
 /** A venue's badge level; an unknown venue counts as its own API. */

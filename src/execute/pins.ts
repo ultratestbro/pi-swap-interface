@@ -15,6 +15,12 @@
  * transaction the SDK account guards itself; Omniston's only spenders are its audited order protocols (swap's
  * `orderSpender`, so this file never imports the Omniston package — it stays out of the main bundle).
  *
+ * Layerswap (D64): its Depository, the same address on its 45 EVM networks, as the one call target and spender — from
+ * its package (LAYERSWAP_DEPOSITORY, LAYERSWAP_DEPOSITORY_CHAINS), never its API's word; the module rebuilds the
+ * depositNative / depositERC20 call byte for byte with a pinned solver receiver. Its Solana deposit is a provider-built
+ * transaction the SDK account guards; its TON deposit a transfer with the swap's memo (checkTonPlan); no Tron rule —
+ * its Tron (and Bitcoin) sources stay off.
+ *
  * Tron sources (a TronLink payment) have their own table, TRON_RULES: NEAR Intents' deposit address, and Chainflip's
  * Tron Vault (CF_VAULTS, from its package) with its hex note. THORChain's Tron source stays off (`tronSource: false`
  * in swap's providers), so it has no Tron rule either.
@@ -39,7 +45,8 @@ import {acrossPins} from "@anywalletkit/protocol-swap2-across/verify";
 import {GPV2_VAULT_RELAYER} from "@anywalletkit/protocol-swap2-core";
 import {COW_DEPLOYMENTS, deploymentOf} from "@anywalletkit/protocol-swap2-cow";
 import {kyberChain, kyberPins} from "@anywalletkit/protocol-swap2-kyberswap/router";
-import {appProviders, orderSpender, zeroExServes, zeroExSettlers} from "../swap";
+import {LAYERSWAP_DEPOSITORY} from "@anywalletkit/protocol-swap2-layerswap/config";
+import {appProviders, layerswapDepositoryServes, orderSpender, zeroExServes, zeroExSettlers} from "../swap";
 import type {TronRule, VenueRule} from "./gate";
 
 type Pins = Pick<RemotePins, "callTargets" | "spenders">;
@@ -76,6 +83,12 @@ const stargateGatePins: Pins = {
   spenders: (c) => stargateRegistry.spenders(c),
 };
 
+/** Layerswap: its Depository where the package lists it, as call target and spender (exact approval of the input). */
+const layerswapGatePins: Pins = {
+  callTargets: (c) => (layerswapDepositoryServes(c) ? [LAYERSWAP_DEPOSITORY] : []),
+  spenders: (c) => (layerswapDepositoryServes(c) ? [LAYERSWAP_DEPOSITORY] : []),
+};
+
 /** Venue → its EVM rule. A venue missing here gets no EVM calldata or order signature at all (checkPlanBrowser). */
 export const VENUE_RULES: Readonly<Record<string, VenueRule>> = {
   lifi: pinned(lifiPins),
@@ -104,6 +117,8 @@ export const VENUE_RULES: Readonly<Record<string, VenueRule>> = {
   // KyberSwap (D52): MetaAggregationRouterV2 on its 18 chains, the call target and the one spender (exact approval,
   // spent by the swap itself).
   kyberswap: pinned(kyberPins),
+  // Layerswap (D64): the pinned Depository per chain — depositNative / depositERC20, rebuilt and held by the module.
+  layerswap: pinned(layerswapGatePins),
   near_intents: {kind: "deposit"},
 };
 
