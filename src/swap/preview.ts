@@ -137,6 +137,8 @@ export const PREVIEW_VENUES: ReadonlySet<string> = new Set([
   "across",
   "cow",
   "kyberswap",
+  // Its dry quote is GET /quote alone: networks, tokens and the amount, no address of either side (D64).
+  "layerswap",
 ]);
 
 /**

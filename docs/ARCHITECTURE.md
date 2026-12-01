@@ -2131,6 +2131,50 @@ Under 1 % ahead it stays a better route like any other; with no other venue's ro
 against and it stays; the review's re-quote of a picked route is not compared (it has no peers). A swap venue paying
 more is not touched: its transaction runs as simulated.
 
+**D64 — Layerswap (owner, 2026-12-01).** protocol-swap2-layerswap 0.1.0 (the owner: "я выпустил новый модуль layerswap -
+давай интегрируем в cp0x swap"): a solver bridge between networks. One source transaction funds a swap Layerswap keeps
+under an id; Layerswap pays the recipient from its own liquidity, or refunds the source address. No SDK bump: the
+module needs swap2-core 0.18.0, swap2-assets 0.3.0 and core 0.9.0, the page's own.
+- **The venue.** `layerswap` (`layerswapProvider`, on by default in every mode, after Symbiosis in ask order), keyless
+  and straight from the browser to `api.layerswap.io/api/v2` (it answers any origin; never through cp0x's proxy — no
+  key is needed, and every check runs here anyway). Between networks only; listed tokens only (`LISTED_ONLY_VENUES`:
+  the source must be in the SDK's asset list). Its network list (2.66 MB, ≈ 450 kB compressed) is read once per 15
+  minutes, on the first pair it serves. Trust badge API; name "Layerswap"; no logo tile yet (web3icons has none).
+- **Sources.** EVM through Layerswap's Depository (`0xE226…594f`, the same on its 45 networks), Solana and TON — the
+  three its funded runs proved on 2026-12-01. Tron and Bitcoin sources are never asked (`layerswapFromServed`:
+  supportsChainPair / supportsRoute follow `layerswapSourceServed`, and getQuote refuses any other source before a
+  request): their memo and deposit address are read from Layerswap's docs only. It still pays out on every network it
+  serves, Tron and Bitcoin included.
+- **Quotes.** A dry quote is `GET /quote` alone — networks, tokens, amount, no address — so previews ask it
+  (`PREVIEW_VENUES`). The live quote (Confirm) creates the swap: the module reads Layerswap's record back and holds it
+  to the request field by field (networks, tokens, recipient, amount, the sender as refund address, no integrator fee
+  or gas top-up) at creation, before the build and again right before the signature, and checks the deposit itself.
+- **What the wallet does.** EVM: an exact approval of the input to the Depository (ERC-20), then
+  `depositNative(id, receiver)` / `depositERC20(id, token, receiver, amount)`, rebuilt by the module byte for byte with a
+  pinned solver receiver; gas is the account's own estimate (`ownGasEstimate`). Solana: Layerswap's prepared legacy
+  transaction, read instruction by instruction by the module and simulated by the account's guard. TON: a TON or jetton
+  transfer to Layerswap's address with the swap's sequence number as the comment.
+- **The in-page gate (D10).** `VENUE_RULES.layerswap` pins the Depository as the one call target and spender where the
+  package lists it (`layerswapDepositoryServes`, from `LAYERSWAP_DEPOSITORY_CHAINS`, never the API's word); the
+  Approvals section names an allowance on it "verified". No Tron rule (its Tron source is off). A TON payment is a plain
+  deposit with a comment (checkTonPlan); the memo itself is the module's check (`preflightDeposit`).
+- **Screens.** A dry quote carries no transaction: the route is `SIGNED_ONLY` (a wallet signs), and `orderSpender`
+  names the Depository for an ERC-20 source's approval row. From TON the route is a memo deposit (`memoDepositFrom`:
+  `execution` "deposit", `hasMemo` true before the live quote names the memo), so a TON wallet signs it and a QR payer
+  is never offered it — a payment without the memo would sit with Layerswap, credited to no swap. Scope lines: "Between
+  networks only", "Not from Tron here". "Round the amount" for an input over 15 significant digits (Layerswap reads a
+  JSON double).
+- **Gas.** A dry EVM quote carries no transaction and states no gas: the wrapper names the Depository as its
+  `providerData.approvalAddress` (from the package), so a token sale's row counts the approval (or reads "approved",
+  D60) and a plain transfer's gas for the deposit call, which is about as cheap. The live quote's own gas limit and
+  approval are what the review and the engine use.
+- **Not yet.** A partner key (attribution). Tron and Bitcoin sources, after a funded run. A logo tile.
+- **Tests.** `tests/unit/swap/layerswap.test.ts` (built by default, sources limited before any request, dry quote over a
+  stubbed API with no address and the Depository named for its approval, the wrapper keeping the module's members, spender
+  and gate pins, TON memo deposit for a TON wallet and never for QR, scope and refusal lines). Dry
+  quotes against the live API on 2026-12-01: Arbitrum → Base USDC, Base → Arbitrum ETH, Solana USDC → Base, TON USDT →
+  Arbitrum, Ethereum USDC → Solana — all priced (fees $0.005–0.22, 4–33 s).
+
 ## 5. Conventions
 
 - **TypeScript**: strict, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` (use `import type`). Named exports

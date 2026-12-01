@@ -28,7 +28,8 @@ export type ProviderName =
   | "zeroex"
   | "across"
   | "cow"
-  | "kyberswap";
+  | "kyberswap"
+  | "layerswap";
 
 export interface RuntimeConfig {
   /** Render fixtures only: no wallets, no network (also `?demo=1` in the hash query). */

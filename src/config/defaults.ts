@@ -92,6 +92,7 @@ export const DEFAULT_PROVIDERS: Readonly<Record<ProviderName, boolean>> = {
   lifi: true,
   relay: true,
   symbiosis: true,
+  layerswap: true,
   jupiter: true,
   omniston: true,
   fynd: true,

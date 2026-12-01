@@ -27,14 +27,29 @@ import {venueTrust} from "./venues";
  * quote is its `/swap/permit2/price` answer, which carries no transaction (a
  * Settler call, built only for a live quote; D38), and CoW's token sale is a
  * signed order with no transaction at all (D48), and KyberSwap's dry quote is its `/routes` answer, built into a
- * router call only for a live quote (D52). Never offered as a deposit
- * address, so a QR payer reads "Needs a wallet that signs" instead of a dead
- * end.
+ * router call only for a live quote (D52), and Layerswap's dry quote is a
+ * price alone — its swap, and the Depository call or Solana transaction that
+ * funds it, exist only once a live quote created them (D64). Never offered as
+ * a deposit address, so a QR payer reads "Needs a wallet that signs" instead
+ * of a dead end.
  */
-const SIGNED_ONLY: ReadonlySet<string> = new Set(["chainflip", "omniston", "symbiosis", "lifi", "usdt0", "stargate", "zeroex", "cow", "kyberswap"]);
+const SIGNED_ONLY: ReadonlySet<string> = new Set(["chainflip", "omniston", "symbiosis", "lifi", "usdt0", "stargate", "zeroex", "cow", "kyberswap", "layerswap"]);
 
-/** txRequest present (or a signed-only venue) → the wallet signs; else the payer sends to a deposit address. */
-export function executionOf(q: Pick<Quote, "provider" | "txRequest">): Execution {
+/**
+ * A venue whose payment from some networks is a transfer to its own address carrying the swap's memo, which its dry
+ * quote can't show yet (the swap is created only at Confirm): Layerswap from TON (D64; its Tron and Bitcoin sources
+ * are off). Such a route is a deposit a wallet signs, the memo riding as the comment — and, like every memo route, never
+ * one for a QR payer: a payment without the memo would sit with the venue, credited to no swap.
+ */
+const memoDepositFrom = (provider: string, chain: string | undefined): boolean =>
+  provider === "layerswap" && chain !== undefined && !chain.startsWith("eip155:") && !chain.startsWith("solana:");
+
+/**
+ * txRequest present (or a signed-only venue) → the wallet signs; else the payer sends to a deposit address. `fromChain`
+ * (the source network) marks a memo deposit (memoDepositFrom).
+ */
+export function executionOf(q: Pick<Quote, "provider" | "txRequest">, fromChain?: string): Execution {
+  if (memoDepositFrom(q.provider, fromChain)) return "deposit";
   return q.txRequest || SIGNED_ONLY.has(q.provider) ? "calldata" : "deposit";
 }
 
@@ -81,8 +96,8 @@ export function toWebRoute(
   return {
     ...view,
     ...(q.routeId !== undefined ? {routeId: q.routeId} : {}),
-    execution: executionOf(q),
-    hasMemo: typeof q.depositMemo === "string" && q.depositMemo !== "",
+    execution: executionOf(q, source?.chain),
+    hasMemo: (typeof q.depositMemo === "string" && q.depositMemo !== "") || memoDepositFrom(q.provider, source?.chain),
     trust: venueTrust(q.provider),
     ...(bridgeFeeUsd > 0 ? {bridgeFeeUsd} : {}),
     ...(steps ? {tonSwapSteps: steps} : {}),

@@ -319,6 +319,16 @@ const RULES: readonly Rule[] = [
   },
   {provider: "kyberswap", category: "setup", re: /no RPC configured for/, short: "Needs an RPC for this network", detail: "KyberSwap's swap is simulated before you sign: add a working RPC for this network in Settings."},
 
+  // Layerswap (protocol-swap2-layerswap 0.1.0, D64) takes amounts as a JSON double: an input with more than 15
+  // significant digits is refused before any request ("… at most 15 significant digits — round the amount").
+  {
+    provider: "layerswap",
+    category: "amount",
+    re: /significant digits/,
+    short: "Round the amount",
+    detail: "Layerswap reads amounts with at most 15 significant digits — round the amount you pay and it quotes again.",
+  },
+
   // ── the browser never got an answer ──
   {
     category: "unreachable",

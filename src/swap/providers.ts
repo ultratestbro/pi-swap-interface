@@ -17,6 +17,8 @@
  * - kyberswap (D52) in every mode, but in Standard only through cp0x's proxy with cp0x's gateway key (KyberSwap's
  *   terms for cp0x's traffic) and only while health keys it — never its keyless API from a cp0x page; Public and
  *   Custom ask KyberSwap's keyless public API from this browser, which never contacts cp0x there.
+ * - layerswap (D64) in every mode, keyless and straight from this browser to Layerswap's API (it answers any origin);
+ *   its sources are EVM (the pinned Depository), Solana and TON only — Tron and Bitcoin stay off until a funded run.
  * Allowlists (LI.FI targets, THORChain routers, Omniston contracts) are code
  * here or in the SDK, never config.
  */
@@ -44,12 +46,15 @@ import {ZEROEX_CHAINS, zeroExChain, zeroExChainId} from "@anywalletkit/protocol-
 import {acrossProvider} from "@anywalletkit/protocol-swap2-across/provider";
 import {cowProvider} from "@anywalletkit/protocol-swap2-cow/provider";
 import {kyberswapProvider} from "@anywalletkit/protocol-swap2-kyberswap/provider";
+import {layerswapProvider} from "@anywalletkit/protocol-swap2-layerswap/provider";
+import {LAYERSWAP_DEPOSITORY} from "@anywalletkit/protocol-swap2-layerswap/config";
 import {COW_DEPLOYMENTS} from "@anywalletkit/protocol-swap2-cow";
 import {ACROSS_CHAINS} from "@anywalletkit/protocol-swap2-across/config";
 import type {ProviderName, RuntimeConfig, VenueKeys} from "../contracts/config";
 import {getRuntimeConfig, pageConnection, standardFetch, standardProxyOnly, venueKeys, type ProxyOnlySlot} from "../config";
 import {lazyOmniston} from "./omnistonLazy";
-import {coolDownOnRateLimit, either, isWrapPair, narrowRoute, paced, payoutToSigner, whileLive, withQuoteGap} from "./providerWrappers";
+import {layerswapDepositoryServes} from "./providerMeta";
+import {coolDownOnRateLimit, delegate, either, isWrapPair, narrowRoute, paced, payoutToSigner, whileLive, withQuoteGap} from "./providerWrappers";
 import {rpcFailoverFetch} from "./rpcFailover";
 import {createProviderStores, type ProviderStores} from "./stores";
 
@@ -76,6 +81,7 @@ export const DEFAULT_ON_PROVIDERS: readonly ProviderName[] = [
   "lifi",
   "relay",
   "symbiosis",
+  "layerswap",
   "jupiter",
   "omniston",
 ];
@@ -136,6 +142,36 @@ const firstRpc = (rpc: RuntimeConfig["evmRpc"], caip2s: readonly string[]): Reco
       return url ? [[c, url]] : [];
     }),
   );
+
+/**
+ * The networks this page pays Layerswap from (D64): EVM through its Depository, Solana and TON by the transfers its
+ * funded runs proved (2026-12-01). Its Tron memo and Bitcoin deposit address are read from its docs only, so a Tron or
+ * Bitcoin source is never asked — Layerswap still pays out on those networks.
+ */
+export const layerswapSourceServed = (chain: string): boolean => chain.startsWith("eip155:") || chain.startsWith("solana:") || chain.startsWith("ton:");
+
+/**
+ * Layerswap asked only from the sources above: the route checks follow it, and getQuote refuses any other source
+ * outright. A dry quote from an EVM network names the Depository as `providerData.approvalAddress` (as KyberSwap's dry
+ * quote names its router): it carries no transaction, so without it the row would count no approval gas for a token
+ * sale and never read an allowance already in place. The Depository comes from the package, never the API; the live
+ * quote's own txRequest.approvalAddress is what the engine and the gate act on.
+ */
+function layerswapFromServed(p: CrossChainProvider): CrossChainProvider {
+  return delegate(p, {
+    supportsChainPair: (from, to) => layerswapSourceServed(from) && (p.supportsChainPair?.(from, to) ?? true),
+    supportsRoute: (from, to) => layerswapSourceServed(from.chain) && p.supportsRoute(from, to),
+    getQuote: async (params, signal) => {
+      if (!layerswapSourceServed(params.sourceChain)) {
+        params.onRefusal?.(`layerswap: not paid from ${params.sourceChain} here`, {reason: "unsupported_pair"});
+        return null;
+      }
+      const q = await p.getQuote(params, signal);
+      if (!q || q.txRequest || !layerswapDepositoryServes(params.sourceChain)) return q;
+      return {...q, providerData: {...q.providerData, approvalAddress: LAYERSWAP_DEPOSITORY}};
+    },
+  });
+}
 
 /** That one URL → its chain's whole runtime list, for rpcFailoverFetch. */
 const failoverLists = (rpc: RuntimeConfig["evmRpc"], first: Record<string, string>): Record<string, readonly string[]> =>
@@ -287,6 +323,15 @@ export function buildProviders(
       }),
     );
   }
+  // Layerswap (D64): between networks, keyless, straight from this browser to its v2 API (no cp0x proxy: no key is
+  // needed, and every check runs here anyway). The live quote creates the swap at Layerswap and reads it back; the
+  // module holds the record to the request (networks, tokens, recipient, amount, no integrator fee or gas top-up) at
+  // creation, before the build and again right before the signature, and checks the deposit itself: from EVM the pinned
+  // Depository's depositNative / depositERC20 rebuilt byte for byte (an exact approval of the input to it), from Solana
+  // Layerswap's prepared transaction read instruction by instruction (the account's guard simulates it), from TON a
+  // transfer to Layerswap's address with the swap's sequence number as the comment. Its network list (~450 kB) is read
+  // once per 15 minutes, on the first pair it serves.
+  if (on.layerswap) out.push(layerswapFromServed(layerswapProvider({enabled: true})));
   if (on.jupiter) {
     // Outside the gap: a refused other-recipient quote never takes a turn of Jupiter's 0.5 req/s budget.
     const jupiter = jupiterProvider({apiUrl: config.api.jupiter, rpcUrls: [...config.solanaRpc], ...(keys.jupiter ? {apiKey: keys.jupiter} : {})});

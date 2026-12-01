@@ -11,9 +11,10 @@ import {ZEROEX_CHAINS, ZEROEX_PERMIT2, zeroExChain, zeroExChainId} from "@anywal
 import {stargateRegistry} from "@anywalletkit/protocol-swap2-stargate/deployments";
 import {COW_DEPLOYMENTS, COW_VAULT_RELAYER, deploymentOf} from "@anywalletkit/protocol-swap2-cow";
 import {KYBER_ROUTER_V2, kyberChain} from "@anywalletkit/protocol-swap2-kyberswap/router";
+import {LAYERSWAP_DEPOSITORY, LAYERSWAP_DEPOSITORY_CHAINS} from "@anywalletkit/protocol-swap2-layerswap/config";
 import {chainByCaip2Web} from "../catalog";
 
-/** Mobile lib/swap/providers.ts PROVIDER_NAMES, plus Curve, 0x, Across and CoW. */
+/** Mobile lib/swap/providers.ts PROVIDER_NAMES, plus Curve, 0x, Across, CoW, KyberSwap and Layerswap. */
 export const PROVIDER_NAMES: Readonly<Record<string, string>> = {
   near_intents: "NEAR Intents",
   lifi: "LI.FI",
@@ -35,6 +36,7 @@ export const PROVIDER_NAMES: Readonly<Record<string, string>> = {
   across: "Across",
   cow: "CoW Protocol",
   kyberswap: "KyberSwap",
+  layerswap: "Layerswap",
 };
 
 /** A venue's display name; unknown names pass through. */
@@ -89,6 +91,13 @@ export const zeroExServes = (chain: string): boolean => !!zeroExChain(ZEROEX_CHA
 /** KyberSwap serves this EVM network (its package's KYBER_CHAINS: 18 networks, D52). */
 export const kyberServes = (chain: string): boolean => chain.startsWith("eip155:") && !!kyberChain(Number(chain.slice("eip155:".length)));
 
+/**
+ * Layerswap's Depository serves this EVM network (its package's LAYERSWAP_DEPOSITORY_CHAINS: 45 networks, D64) — the
+ * only way an EVM source pays Layerswap here.
+ */
+export const layerswapDepositoryServes = (chain: string): boolean =>
+  chain.startsWith("eip155:") && LAYERSWAP_DEPOSITORY_CHAINS.includes(Number(chain.slice("eip155:".length)));
+
 /** CoW serves this EVM network (its package's deployments: Ethereum, Arbitrum, Base). */
 export const cowServes = (chain: string): boolean => chain.startsWith("eip155:") && !!deploymentOf(COW_DEPLOYMENTS, Number(chain.slice("eip155:".length)));
 
@@ -102,8 +111,10 @@ export const cowServes = (chain: string): boolean => chain.startsWith("eip155:")
  * KyberSwap: its dry quote is the route alone (no txRequest; the router only in
  * providerData), and every token sale approves exactly the input to the pinned
  * MetaAggregationRouterV2 (D52) — named here from the package, never from the
- * API's answer. Every other EVM venue names txRequest.approvalAddress in its
- * dry quote.
+ * API's answer. Layerswap: its dry quote is a price alone (the swap and its
+ * Depository call exist only once a live quote created them), and a token
+ * sale approves exactly the input to the pinned Depository (D64). Every other
+ * EVM venue names txRequest.approvalAddress in its dry quote.
  */
 export function orderSpender(provider: string, chain: string): string | null {
   if (provider === "omniston") return OMNISTON_ORDER_PROTOCOL[chain] ?? null;
@@ -112,6 +123,7 @@ export function orderSpender(provider: string, chain: string): string | null {
   // CoW (D48): a token sale's allowance goes to the GPv2 vault relayer (or an EIP-2612 permit for it, decided at Confirm).
   if (provider === "cow" && cowServes(chain)) return COW_VAULT_RELAYER;
   if (provider === "kyberswap" && kyberServes(chain)) return KYBER_ROUTER_V2;
+  if (provider === "layerswap" && layerswapDepositoryServes(chain)) return LAYERSWAP_DEPOSITORY;
   return null;
 }
 
@@ -146,7 +158,7 @@ export interface ScopeSide {
  * between networks (EVM and Solana, either side), Relay into one (out of one it refuses: its deposit would first swap
  * through a router it doesn't sign for), Jupiter within Solana; Curve and Balancer are asked and find no pinned pool.
  */
-export const LISTED_ONLY_VENUES: ReadonlySet<string> = new Set(["usdt0", "stargate", "cctp", "thorchain", "chainflip", "near_intents", "symbiosis", "omniston", "across"]);
+export const LISTED_ONLY_VENUES: ReadonlySet<string> = new Set(["usdt0", "stargate", "cctp", "thorchain", "chainflip", "near_intents", "symbiosis", "omniston", "across", "layerswap"]);
 
 /** Venues that also swap within one network (their own supportsSameChain); the router asks no other venue then. */
 const SAME_CHAIN_VENUES: ReadonlySet<string> = new Set(["lifi", "uniswap", "curve", "wrap", "balancer", "fynd", "jupiter", "omniston", "zeroex", "cow", "kyberswap"]);
@@ -306,6 +318,11 @@ function usualScope(provider: string, from: ScopeSide, to: ScopeSide): string {
       if (![from, to].every((x) => x.family === "evm" || x.family === "ton")) return "Doesn't cover these networks";
       if (sameNet) return from.family === "evm" ? "Between networks only" : "Doesn't cover this pair";
       return from.contract === null || to.contract === null ? "Tokens only between networks" : "Doesn't cover this pair";
+    case "layerswap":
+      // Between networks only; from EVM (its Depository), Solana or TON here (D64: Tron and Bitcoin sources stay off).
+      if (sameNet) return "Between networks only";
+      if (!["evm", "solana", "ton"].includes(from.family)) return `Not from ${chainByCaip2Web(from.caip2)?.name ?? from.family} here`;
+      return "Doesn't cover this pair";
     case "symbiosis":
       // Its chain table has no Solana (EVM, Tron, TON, Bitcoin); it never swaps within one network.
       if (from.family === "solana" || to.family === "solana") return "Solana isn't supported here";
