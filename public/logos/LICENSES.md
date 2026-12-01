@@ -66,6 +66,10 @@ web3icons draws it (`dist/svgs/tokens/background/KNC.svg` of `@web3icons/core` 4
 (2026-11-26) to 32 / 64 px with the tile filling the square. Kyber Network's trademark; KyberSwap agreed in writing to
 cp0x showing its name and logo as a route's source. Not relicensed here.
 
+`layerswap.png`, `layerswap@2x.png` (Layerswap) — Layerswap's own app icon, its mark on its navy tile
+(`https://layerswap.io/favicon/apple-touch-icon.png`, 180 px), downscaled here (2026-12-01) to 32 / 64 px. Layerswap's
+trademark, used nominatively to name the venue; no endorsement is implied, and it is not relicensed here.
+
 ## `walletconnect.svg` — WalletConnect's icon
 
 `Icon/Blue (Default)/Icon.svg` from WalletConnect's brand toolkit, https://github.com/WalletConnect/walletconnect-assets
