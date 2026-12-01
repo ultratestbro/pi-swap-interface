@@ -2139,7 +2139,7 @@ module needs swap2-core 0.18.0, swap2-assets 0.3.0 and core 0.9.0, the page's ow
   and straight from the browser to `api.layerswap.io/api/v2` (it answers any origin; never through cp0x's proxy — no
   key is needed, and every check runs here anyway). Between networks only; listed tokens only (`LISTED_ONLY_VENUES`:
   the source must be in the SDK's asset list). Its network list (2.66 MB, ≈ 450 kB compressed) is read once per 15
-  minutes, on the first pair it serves. Trust badge API; name "Layerswap"; no logo tile yet (web3icons has none).
+  minutes, on the first pair it serves. Trust badge API; name "Layerswap"; logo tile = Layerswap's own app icon (`public/logos/providers/layerswap*.png`).
 - **Sources.** EVM through Layerswap's Depository (`0xE226…594f`, the same on its 45 networks), Solana and TON — the
   three its funded runs proved on 2026-12-01. Tron and Bitcoin sources are never asked (`layerswapFromServed`:
   supportsChainPair / supportsRoute follow `layerswapSourceServed`, and getQuote refuses any other source before a
@@ -2168,7 +2168,7 @@ module needs swap2-core 0.18.0, swap2-assets 0.3.0 and core 0.9.0, the page's ow
   `providerData.approvalAddress` (from the package), so a token sale's row counts the approval (or reads "approved",
   D60) and a plain transfer's gas for the deposit call, which is about as cheap. The live quote's own gas limit and
   approval are what the review and the engine use.
-- **Not yet.** A partner key (attribution). Tron and Bitcoin sources, after a funded run. A logo tile.
+- **Not yet.** A partner key (attribution). Tron and Bitcoin sources, after a funded run.
 - **Tests.** `tests/unit/swap/layerswap.test.ts` (built by default, sources limited before any request, dry quote over a
   stubbed API with no address and the Depository named for its approval, the wrapper keeping the module's members, spender
   and gate pins, TON memo deposit for a TON wallet and never for QR, scope and refusal lines). Dry
