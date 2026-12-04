@@ -83,7 +83,13 @@ export function swapErrorText(e: unknown, nativeSymbol: string): string {
   // A source leg comes back as Swap2MaybeSentError; a claim's broadcast as the chain package's BroadcastUnknownError.
   if (e instanceof Swap2MaybeSentError || causes(e).some((x) => x.maybeSent === true))
     return "The network didn't confirm it got the transaction — it may still go through. Check Activity before trying again.";
-  if (e instanceof Swap2InsufficientGasError) return `Not enough ${nativeSymbol} to pay the network fees — nothing was sent.`;
+  // swap2-core 0.19 prices an ownGasEstimate call (KyberSwap, 0x, Uniswap, CoW eth-flow, Layerswap) at its explicit gas
+  // limit, again right before the broadcast: an approval mined by then is taken back, so it's the swap that wasn't sent.
+  if (e instanceof Swap2InsufficientGasError)
+    return `Not enough ${nativeSymbol} to pay the network fees — the swap wasn't sent. Keep more ${nativeSymbol} for gas and try again.`;
+  // swap2-core 0.19: such a call needing a limit above the engine's cap (10M; 30M on Monad) is refused, nothing sent.
+  if (/would need a gas limit of \d+/.test(msg))
+    return "This route needs more gas than a swap may use on this network — the swap wasn't sent. Pick another route.";
   // The node's own refusal of a send the balance can't cover (amount + a bridge fee on top + gas), viem's text.
   if (/exceeds the balance of the account|insufficient funds/i.test(msg))
     return `Not enough ${nativeSymbol} for the amount, the bridge fee and the network fee — nothing was sent.`;

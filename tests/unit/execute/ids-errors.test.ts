@@ -69,7 +69,10 @@ describe("swapErrorText (D25 order)", () => {
     expect(swapErrorText(Object.assign(new Error("upstream request timeout"), {maybeSent: true, hash: "0xc"}), "ETH")).toBe(MAYBE);
   });
   it("gas, in flight, floor, no route, expired, raw", () => {
-    expect(swapErrorText(new Swap2InsufficientGasError("swap2: native balance 0 cannot pay"), "ETH")).toBe("Not enough ETH to pay the network fees — nothing was sent.");
+    expect(swapErrorText(new Swap2InsufficientGasError("swap2: native balance 0 cannot pay"), "ETH")).toBe("Not enough ETH to pay the network fees — the swap wasn't sent. Keep more ETH for gas and try again.");
+    // swap2-core 0.19: an ownGasEstimate call needing a limit above the engine's cap is refused, nothing sent.
+    const capped = new Error("swap2: the swap would need a gas limit of 12000000 (the account's estimate 9153847, × 1.3 + 100000), above the 10000000 this engine sends on this chain — refused, the swap was not sent");
+    expect(swapErrorText(capped, "ETH")).toBe("This route needs more gas than a swap may use on this network — the swap wasn't sent. Pick another route.");
     expect(swapErrorText(new Swap2InFlightError("swap2: in progress"), "ETH")).toBe("This swap is already running — wait for its result.");
     expect(swapErrorText(new Swap2QuoteError("swap2: no route available for the requested pair :: lifi: floor breach (min=1 < floor=2)"), "ETH")).toMatch(/price moved below your minimum/);
     expect(swapErrorText(new Swap2QuoteError("swap2: no route available for the requested pair :: lifi: returned no quote"), "ETH")).toBe(

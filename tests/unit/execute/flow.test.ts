@@ -512,6 +512,62 @@ describe("executeSwap through the gate (real engine, fake wallet)", () => {
     expect(sends(calls).map((a) => a.data)).toEqual([approveData(ROUTER, AMOUNT), DATA]);
   });
 
+  describe("an ownGasEstimate venue's call goes out with an explicit gas limit (swap2-core 0.19, wallet-evm 0.9)", () => {
+    // KyberSwap-shaped: the venue's build names its own gas figure (venueGas), carried unchanged to the build.
+    const kyberLike = (venueGas: string) => {
+      const v = venue({txRequest: {to: ROUTER, data: DATA, value: "0", chainId: 8453, approvalAddress: ROUTER, venueGas}});
+      return Object.assign(v, {
+        ownGasEstimate: true,
+        buildDeposit: async (q: Quote): Promise<UnsignedTx> => ({
+          chain: "eip155:8453",
+          to: q.txRequest!.to!,
+          data: q.txRequest!.data!,
+          value: q.txRequest!.value!,
+          chainId: 8453,
+          approvalAddress: q.txRequest!.approvalAddress!,
+          venueGas: q.txRequest!.venueGas!,
+        }),
+      });
+    };
+    // The read side as wallet-evm 0.9 answers: the fee at the given limit (1 wei a gas unit), and the gas units it priced.
+    const gasReads = (estimate: bigint, balance: () => bigint = () => 10n ** 18n) =>
+      fakeReads({
+        getBalance: async () => balance(),
+        quoteSendTransaction: async (tx) => {
+          const gas = tx.gasLimit !== undefined ? BigInt(tx.gasLimit) : tx.data === DATA ? estimate : 50_000n;
+          return {fee: gas, gas};
+        },
+      });
+
+    it("max(the account's estimate, the venue's figure) × 1.3 + 100 000, through the gate to the wallet", async () => {
+      const low = rig(kyberLike("300000"), {reads: gasReads(200_000n)});
+      await low.run();
+      expect(sends(low.calls).map((a) => [a.data, (a as {gas?: bigint}).gas])).toEqual([
+        [approveData(ROUTER, AMOUNT), undefined],
+        [DATA, 490_000n],
+      ]);
+      const high = rig(kyberLike("300000"), {reads: gasReads(400_000n)});
+      await high.run();
+      expect((sends(high.calls)[1] as {gas?: bigint}).gas).toBe(620_000n);
+    });
+
+    it("the account's own read side reports the gas it priced, so the engine can build the limit", async () => {
+      const reads = gasReads(200_000n);
+      const account = evmEngineAccount(rig(venue()).signer, {reads});
+      expect(await account.quoteSendTransaction({to: ROUTER, data: DATA, value: 0n})).toEqual({fee: 200_000n, gas: 200_000n});
+    });
+
+    it("a balance that can't pay the limit right before the broadcast: the approval is taken back, the swap isn't sent", async () => {
+      let reads = 0;
+      // Enough for the check before the approval, not for the one before the swap.
+      const {run, calls} = rig(kyberLike("300000"), {reads: gasReads(200_000n, () => (reads++ === 0 ? 10n ** 18n : 400_000n))});
+      const e = await run().catch((x: unknown) => x);
+      expect(e).toBeInstanceOf(Swap2InsufficientGasError);
+      expect(swapErrorText(e, "ETH")).toBe("Not enough ETH to pay the network fees — the swap wasn't sent. Keep more ETH for gas and try again.");
+      expect(sends(calls).map((a) => a.data)).toEqual([approveData(ROUTER, AMOUNT), approveData(ROUTER, 0n)]);
+    });
+  });
+
   it("without an approval mined first a revert is not asked again", async () => {
     let asked = 0;
     const reads = fakeReads({getAllowance: async () => AMOUNT, simulateTransaction: async () => (asked++, {ok: false, reason: "STF"})});

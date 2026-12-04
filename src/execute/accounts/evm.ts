@@ -40,7 +40,8 @@ export interface EvmEngineAccount {
   getBalance(): Promise<bigint>;
   getAllowance(token: string, spender: string): Promise<bigint>;
   getTokenInfo(token: string): Promise<TokenInfo>;
-  quoteSendTransaction(tx: EngineEvmTx): Promise<{fee: bigint}>;
+  /** wallet-evm 0.9: `gas`, the gas units the fee prices — the engine builds an ownGasEstimate call's limit on it. */
+  quoteSendTransaction(tx: EngineEvmTx): Promise<{fee: bigint; gas?: bigint}>;
   sendTransaction(tx: EngineEvmTx): Promise<{hash: string; fee: bigint}>;
   waitForTransaction(hash: string): Promise<void>;
   signTypedData(td: EngineTypedData): Promise<string>;
@@ -51,7 +52,7 @@ export interface EvmReads {
   getBalance(): Promise<bigint>;
   getAllowance(token: string, spender: string): Promise<bigint>;
   getTokenInfo(token: string): Promise<TokenInfo>;
-  quoteSendTransaction(tx: EvmTransaction): Promise<{fee: bigint}>;
+  quoteSendTransaction(tx: EvmTransaction): Promise<{fee: bigint; gas?: bigint}>;
   simulateTransaction(tx: EvmTransaction): Promise<SimulationResult>;
 }
 

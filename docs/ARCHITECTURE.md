@@ -2192,6 +2192,30 @@ transaction, `gasPct` (`src/activity/failure.ts` readFailure):
   unreadable and Tron reverts, cancelled, the venue's failure, nothing for a record that didn't fail), and
   `reports.test.ts` (the cause and share in `/done`, only for a failed swap).
 
+**D66 — The SDK release of 2026-12-04: explicit gas limits, Relay's /quote/v3 (2026-12-04).** Every `@anywalletkit/*`
+pin to its latest (protocol-swap2-core 0.19.0, wallet-evm 0.9.0, core 0.10.0, kyberswap 0.3.1, relay 0.1.11, router
+0.9.1, uniswap 0.6.1, 0x 0.3.1, lifi 0.9.1, every other module a patch). Two things change:
+- *Gas.* A call of an `ownGasEstimate` venue (KyberSwap, 0x, Uniswap, CoW eth-flow, Layerswap) now goes out with an
+  explicit limit, `max(the account's estimate, txRequest.venueGas) × 1.3 + 100 000` (refused above 10M, 30M on Monad),
+  where the wallet's own estimate × 1.2 decided before — the 19 WETH → USDC KyberSwap swaps of D65 ran out of gas that
+  way. KyberSwap's build carries its own gas figure (`venueGas`), a floor. The page's EVM account already handed the
+  engine what wallet-evm's read side answers; its type now names `gas` (`{fee, gas?}`), which the limit is built on.
+  The wallet gets the limit as `gas`; the gate doesn't look at gas, so nothing else changes in what is armed. The
+  native-gas check prices that limit before the first approval and again right before the broadcast: a native MAX
+  must leave more on a heavy route (MAX keeps the same reserve, 0.004 ETH on Ethereum: enough for a limit of about
+  800 000 at a 5 gwei fee cap), and a balance short there is `Swap2InsufficientGasError` — "Not enough ETH to pay the
+  network fees — the swap wasn't sent. Keep more ETH for gas and try again." (an approval mined by then is taken back).
+  A limit above the cap reads "This route needs more gas than a swap may use on this network — … Pick another route."
+- *Relay.* protocol-swap2-relay 0.1.10 quotes from `POST /quote/v3` (Relay retires v2 on 2027-02-23), which answers
+  only with a key. Standard mode reaches it through cp0x's proxy, which adds the key: **cp0x-api must allow
+  `relay/quote/v3` before this page ships** (until then the proxy answers 404 and Relay's row is refused). Public mode
+  and Custom without a Relay key ask api.relay.link keyless and get 401: Relay is refused there ("Unavailable right
+  now") — fail-closed; whether to hide it outside Standard without a key is the owner's call.
+- **Tests.** `tests/unit/execute/flow.test.ts` (a KyberSwap-shaped venue's call reaches the wallet with 490 000 /
+  620 000 for venueGas 300 000 and estimates 200 000 / 400 000; the read side's `gas` passes through; a balance short
+  at the limit takes the approval back and sends no swap), `ids-errors.test.ts` (both texts); e2e: Relay through the
+  proxy at `/venue/relay/quote/v3`.
+
 ## 5. Conventions
 
 - **TypeScript**: strict, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` (use `import type`). Named exports
