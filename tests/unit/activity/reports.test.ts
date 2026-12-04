@@ -182,6 +182,26 @@ describe("the outcome report (/done)", () => {
     expect(await doneEvent(ended("completed", {statsId: undefined}), "final", never)).toBeNull();
   });
 
+  it("failed: why, with the share of the gas limit a reverted transaction used", async () => {
+    const never = async () => {
+      throw new Error("not read");
+    };
+    expect(await doneEvent(ended("failed"), "final", never, async () => ({cause: "out_of_gas", gasPct: 97}))).toEqual({
+      id: ID,
+      outcome: "failed",
+      durationS: 42,
+      cause: "out_of_gas",
+      gasPct: 97,
+    });
+    expect(await doneEvent(ended("cancelled"), "final", never, async () => ({cause: "cancelled"}))).toEqual({id: ID, outcome: "failed", durationS: 42, cause: "cancelled"});
+    expect(await doneEvent(ended("failed"), "final", never, async () => null)).toEqual({id: ID, outcome: "failed", durationS: 42});
+    expect(await doneEvent(ended("failed"), "final", never, never)).toEqual({id: ID, outcome: "failed", durationS: 42});
+    // Only a failed swap is asked why.
+    expect(await doneEvent(ended("refunded"), "final", never, never)).toEqual({id: ID, outcome: "refunded", durationS: 42});
+    await reportOutcome(ended("failed"), "final", {...deps(STANDARD, never), failure: async () => ({cause: "reverted", gasPct: 41})});
+    expect(posts()).toEqual([{url: `${BASE}/done`, body: {id: ID, outcome: "failed", durationS: 42, cause: "reverted", gasPct: 41}}]);
+  });
+
   it("posted to /done on a Standard page only, after reading the delivery", async () => {
     await reportOutcome(ended("completed"), "final", deps(STANDARD, async () => 274_000_000_000_000_000n));
     expect(posts()).toEqual([{url: `${BASE}/done`, body: {id: ID, outcome: "done", durationS: 42, actualOut: "0.274", diffBps: -4, belowMin: false}}]); // 274_000_000_000_000_000n is 0.274 exactly
