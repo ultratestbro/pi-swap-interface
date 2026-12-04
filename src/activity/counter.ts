@@ -9,7 +9,8 @@
  *   No hash or time.
  * - `/done`, once it is stuck (it may still end) and once it ends: the outcome, and for a delivered swap what actually
  *   arrived (received.ts, exact), how far that is from the expected amount in bps and whether it fell under the
- *   minimum, and how long it took.
+ *   minimum, and how long it took; for a failed one why (failure.ts: a fixed code, and the share of its gas limit a
+ *   reverted EVM transaction used).
  * - `/refused`, for a route refused before signing: the SDK's check (`gate`, with its reason code and the check its
  *   text names, e.g. `policy_refused:memo` — refusals.ts gateCode; never free text)
  *   or the person declining in the wallet (`wallet`). A route refused while quoting is reported once per page.
@@ -26,6 +27,7 @@ import type {SwapRecord, SwapStatus} from "../contracts/activity";
 import {chainByCaip2Web} from "../catalog";
 import {DEFAULT_RUNTIME_CONFIG, isDemo, pageConnection, type PageConnection} from "../config";
 import {unitsToDecimal} from "../shared/format";
+import {readFailure, type FailCause, type Failure} from "./failure";
 import type {OutcomeReport} from "./inflight";
 import {readReceived} from "./received";
 
@@ -58,6 +60,9 @@ export interface DoneEvent {
   diffBps?: number;
   belowMin?: boolean;
   durationS?: number;
+  /** A failed swap only. */
+  cause?: FailCause;
+  gasPct?: number;
 }
 
 export interface RefusedEvent {
@@ -138,6 +143,8 @@ export interface CountDeps {
   fetch?: typeof fetch;
   /** Default: received.ts readReceived. */
   received?: (r: SwapRecord) => Promise<bigint | null>;
+  /** Default: failure.ts readFailure. */
+  failure?: (r: SwapRecord) => Promise<Failure | null>;
 }
 
 /** One fire-and-forget report. Never throws. */
@@ -169,11 +176,23 @@ export function countSent(r: SwapRecord, d: CountDeps = {}): void {
 /** A final status as an outcome: delivered (a partial fill too), refunded, or not delivered. */
 const OUTCOMES: Partial<Record<SwapStatus, DoneEvent["outcome"]>> = {completed: "done", partial: "done", refunded: "refunded"};
 
-/** The outcome report for `r`: for a delivered swap, what arrived against what was expected (exact amounts). */
-export async function doneEvent(r: SwapRecord, report: OutcomeReport, received: (r: SwapRecord) => Promise<bigint | null>): Promise<DoneEvent | null> {
+/**
+ * The outcome report for `r`: for a delivered swap, what arrived against what was expected (exact amounts); for a
+ * failed one, why.
+ */
+export async function doneEvent(
+  r: SwapRecord,
+  report: OutcomeReport,
+  received: (r: SwapRecord) => Promise<bigint | null>,
+  failure: (r: SwapRecord) => Promise<Failure | null> = readFailure,
+): Promise<DoneEvent | null> {
   if (!r.statsId) return null;
   const outcome = report === "stuck" ? "stuck" : (OUTCOMES[r.status] ?? "failed");
   const event: DoneEvent = {id: r.statsId, outcome, durationS: Math.max(0, Math.round((r.updatedAt - r.createdAt) / 1000))};
+  if (outcome === "failed") {
+    const f = await failure(r).catch(() => null);
+    return f ? {...event, cause: f.cause, ...(f.gasPct !== undefined ? {gasPct: f.gasPct} : {})} : event;
+  }
   if (outcome !== "done") return event;
   const got = await received(r);
   if (got === null) return event;
@@ -192,7 +211,7 @@ export async function reportOutcome(r: SwapRecord, report: OutcomeReport, d: Cou
   try {
     const base = reportBase(d);
     if (!base || !routeOf(r.provider, r.fromChain, r.toChain)) return;
-    const event = await doneEvent(r, report, d.received ?? readReceived);
+    const event = await doneEvent(r, report, d.received ?? readReceived, d.failure ?? readFailure);
     if (event) post(base, "/done", event, d);
   } catch {
     // A report is never worth an error.

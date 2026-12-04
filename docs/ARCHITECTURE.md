@@ -2175,6 +2175,23 @@ module needs swap2-core 0.18.0, swap2-assets 0.3.0 and core 0.9.0, the page's ow
   quotes against the live API on 2026-12-01: Arbitrum → Base USDC, Base → Arbitrum ETH, Solana USDC → Base, TON USDT →
   Arbitrum, Ethereum USDC → Solana — all priced (fees $0.005–0.22, 4–33 s).
 
+**D65 — A failed swap's report says why (owner, 2026-12-04).** Two KyberSwap swaps (19 WETH → USDC on Ethereum)
+reverted on-chain having used 97% and 95.8% of the gas limit their wallet set, and the swaps chat only read "не прошёл"
+(the owner: "делай 3" — the cause in the report). `/done` for a failed swap now carries `cause` and, for a reverted EVM
+transaction, `gasPct` (`src/activity/failure.ts` readFailure):
+- `out_of_gas` — the source transaction reverted having used ≥ 95% of its gas limit (`OUT_OF_GAS_PCT`; a call that
+  runs out of gas leaves its caller 1/64, so a revert this close to the limit is an out-of-gas one); `reverted` — with
+  gas to spare, or its receipt / transaction couldn't be read, or a non-EVM source (Tron); `cancelled` — replaced in
+  the wallet (`SOURCE_CANCELLED_TEXT`); `venue` — the venue reported it failed, expired or cancelled.
+- A fixed code and a whole percentage only, never free text or a hash. Read once, from the tab that reports the outcome
+  (two RPC reads: the receipt's `gasUsed`, the transaction's `gas`); any error leaves the report without the share.
+- cp0x-api must accept the two fields first (its `/done` body is strict): the web ships after it.
+- Not the fix: KyberSwap's transaction states no gas limit, so the wallet's estimate is used; the module passing
+  KyberSwap's own build estimate with headroom is asked of the SDK.
+- **Tests.** `tests/unit/activity/failure.test.ts` (both KyberSwap reverts as out of gas at 97% / 95%, a plain revert,
+  unreadable and Tron reverts, cancelled, the venue's failure, nothing for a record that didn't fail), and
+  `reports.test.ts` (the cause and share in `/done`, only for a failed swap).
+
 ## 5. Conventions
 
 - **TypeScript**: strict, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` (use `import type`). Named exports
