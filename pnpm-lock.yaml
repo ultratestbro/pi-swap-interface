@@ -9,89 +9,89 @@ importers:
   .:
     dependencies:
       '@anywalletkit/core':
-        specifier: 0.9.0
-        version: 0.9.0
+        specifier: 0.10.0
+        version: 0.10.0
       '@anywalletkit/protocol-approvals-evm':
-        specifier: 0.6.1
-        version: 0.6.1(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
-      '@anywalletkit/protocol-swap2-0x':
-        specifier: 0.3.0
-        version: 0.3.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
-      '@anywalletkit/protocol-swap2-across':
-        specifier: 0.1.5
-        version: 0.1.5(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
-      '@anywalletkit/protocol-swap2-balancer':
-        specifier: 0.4.0
-        version: 0.4.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
-      '@anywalletkit/protocol-swap2-cctp':
         specifier: 0.6.2
-        version: 0.6.2(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        version: 0.6.2(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/protocol-swap2-0x':
+        specifier: 0.3.1
+        version: 0.3.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/protocol-swap2-across':
+        specifier: 0.1.6
+        version: 0.1.6(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/protocol-swap2-balancer':
+        specifier: 0.4.1
+        version: 0.4.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/protocol-swap2-cctp':
+        specifier: 0.6.3
+        version: 0.6.3(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-chainflip':
-        specifier: 0.4.14
-        version: 0.4.14(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.4.15
+        version: 0.4.15(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-core':
-        specifier: 0.18.0
-        version: 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.19.0
+        version: 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-cow':
-        specifier: 0.2.0
-        version: 0.2.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.2.1
+        version: 0.2.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-curve':
-        specifier: 0.2.0
-        version: 0.2.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.2.1
+        version: 0.2.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-fynd':
-        specifier: 0.4.0
-        version: 0.4.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.4.1
+        version: 0.4.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-jupiter':
-        specifier: 0.3.15
-        version: 0.3.15(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.3.16
+        version: 0.3.16(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-kyberswap':
-        specifier: 0.3.0
-        version: 0.3.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.3.1
+        version: 0.3.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-layerswap':
-        specifier: 0.1.0
-        version: 0.1.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.1.1
+        version: 0.1.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-lifi':
-        specifier: 0.9.0
-        version: 0.9.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.9.1
+        version: 0.9.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-near-intents':
-        specifier: 0.3.12
-        version: 0.3.12(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.3.13
+        version: 0.3.13(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-omniston':
-        specifier: 0.5.14
-        version: 0.5.14(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.5.15
+        version: 0.5.15(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-relay':
-        specifier: 0.1.9
-        version: 0.1.9(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.1.11
+        version: 0.1.11(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-router':
-        specifier: 0.9.0
-        version: 0.9.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.9.1
+        version: 0.9.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-stargate':
-        specifier: 0.1.4
-        version: 0.1.4(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.1.5
+        version: 0.1.5(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-symbiosis':
-        specifier: 0.1.9
-        version: 0.1.9(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.1.10
+        version: 0.1.10(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-thorchain':
-        specifier: 0.4.8
-        version: 0.4.8(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.4.9
+        version: 0.4.9(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-uniswap':
-        specifier: 0.6.0
-        version: 0.6.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.6.1
+        version: 0.6.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-usdt0':
-        specifier: 0.5.8
-        version: 0.5.8(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.5.9
+        version: 0.5.9(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-wrap':
-        specifier: 0.5.0
-        version: 0.5.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.5.1
+        version: 0.5.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets':
         specifier: 0.3.0
         version: 0.3.0
       '@anywalletkit/wallet-evm':
-        specifier: 0.8.1
-        version: 0.8.1(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.9.0
+        version: 0.9.0(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/wallet-solana':
-        specifier: 0.6.3
-        version: 0.6.3(@solana/sysvars@8.6.0(typescript@5.9.3))(typescript@5.9.3)
+        specifier: 0.6.4
+        version: 0.6.4(@solana/sysvars@8.6.0(typescript@5.9.3))(typescript@5.9.3)
       '@radix-ui/react-dialog':
         specifier: 1.3.1
         version: 1.3.1(@types/react-dom@19.2.3(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -216,153 +216,153 @@ packages:
   '@adraffy/ens-normalize@1.11.1':
     resolution: {integrity: sha512-nhCBV3quEgesuf7c7KYfperqSS14T8bYuvJ8PcLJp6znkZpFc0AuW4qBtr8eKVyPPe/8RSr7sglCWPU5eaxwKQ==}
 
-  '@anywalletkit/core@0.9.0':
-    resolution: {integrity: sha512-vU5tjqG8z65dwK0X077XAIHgbdz9JQC4Tp62cxzgHk7KKge10UmfaX3jWrZmHbGMWaurNtjF5oeWSMqEqvPE3g==}
+  '@anywalletkit/core@0.10.0':
+    resolution: {integrity: sha512-y6RqZraB32K5JGmaStjPxLU+cXoro37zxpZ0qAyjAD0dx8nY/VBHcqSa/if8w3hBZLDhwWErmBKRHhM6cyL+5Q==}
     engines: {node: '>=22'}
 
-  '@anywalletkit/protocol-approvals-evm@0.6.1':
-    resolution: {integrity: sha512-vcd6IeW73b8NSRIgGbjHZmvQs6T3HcAQNJY/jeWOJ7jBkGBEsk6BqZ09V1gvKM3fb6AyjDuucJtmBazKB2fOPQ==}
+  '@anywalletkit/protocol-approvals-evm@0.6.2':
+    resolution: {integrity: sha512-8OnwNimUCoh3BMUTyn0rfCXb29bChhutP9X6n1y4Mc1LqhFoEnkVzvpvaH9FeGW7bR7r4eyFpTzIh7SvDAZ0RA==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-0x@0.3.0':
-    resolution: {integrity: sha512-gZrv0GA2xHPcLAQEpLpUe3+liyxYa8JJiP/N/vNCuHUS+YG020Xl8Foh1cy3QeGXD5g6shTtIyfVi4SG+PTF1Q==}
+  '@anywalletkit/protocol-swap2-0x@0.3.1':
+    resolution: {integrity: sha512-h+Am2v33nncXDFCJ+qmRRVaUjDyDKotCZ1hLFUOrT+If1hPCy/OQBdx3seTZdxa7S1CsykBRPbG5Dx94S9Ib7A==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-across@0.1.5':
-    resolution: {integrity: sha512-r5biQAEVdRtQk7Uwpf2y1vX5znVijJYZF9lYo7F53VljMwfukbVdDDeS0/SeFeoesSN9bSzI9F/Ut3TtDKKS6A==}
+  '@anywalletkit/protocol-swap2-across@0.1.6':
+    resolution: {integrity: sha512-+FiPte/EW6G/ChlKn1wQONnCuKtcwElD9erl4cAF2EET92lJwmFJA7qq0eSDyEPmmK55dHmYBNinY0y9stRyhQ==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-balancer@0.4.0':
-    resolution: {integrity: sha512-xOUVSEON3WvVehsdqpAAXfxzLbWuiJW6cKfca9qjgU/hJXSzLe0UGC2dWXLc0yfPcqKxbK/BWVHk/1vbWNtXIQ==}
+  '@anywalletkit/protocol-swap2-balancer@0.4.1':
+    resolution: {integrity: sha512-5GghAAjbZO+ebEo5evQznFb4wvw98aZ0Fqgs9n878ZWFfHD4CFA5oWKcXCggfqls0GeeLHJXgWhw5FfejoiR4w==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-cctp@0.6.2':
-    resolution: {integrity: sha512-DUaHwM2nnpodpvHFlWaFMs0wtWcqhsm5r/26yAnTpvBvoU7wSIANIX/thkQWKhs5l96MzLEDBZoZ48JmSbnHOQ==}
+  '@anywalletkit/protocol-swap2-cctp@0.6.3':
+    resolution: {integrity: sha512-HFh1qL+Byi0k3YECB/F8Glr1mAeEw62fb6Zl7S3tTsk3ArrgCkCQHckDsghuozBwLWx1+P/iB9wRuW9zTzmWcw==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-chainflip@0.4.14':
-    resolution: {integrity: sha512-/WvsW54AN4RKee7OEZavqjaBcNtyPaeyqtZReNd+UhKPmkIFLGklOe3LJoAQQQJn234tXv2DGk/Phhsf38TLjA==}
+  '@anywalletkit/protocol-swap2-chainflip@0.4.15':
+    resolution: {integrity: sha512-0ktZawdzgOo2OnkqlYBTGeggBz6l+nAlBuEbk96rOUdtrUWn4Sn9pp80eM9wx6ZKHNZAcM5v1bbW1ZcvFWrFfA==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-core@0.18.0':
-    resolution: {integrity: sha512-SM7UxC/YvgA4lMUEOddIivhqrqNOCF5YcjXjiHJCE1lrVAWjLwerS5zEOwG7bSiC+xmJqiCBTyH2PI2ESx0yvg==}
+  '@anywalletkit/protocol-swap2-core@0.19.0':
+    resolution: {integrity: sha512-6xGfYDHp6GJCZDCmIxq/dY1/ciTFS639z8SitY3A5lk8NeUSPnlxXuvuskTZbO3siSDWkEv+s3RWCEhLKWNiAg==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-cow@0.2.0':
-    resolution: {integrity: sha512-D7OYjKnA2LEcyu9jMckpuw7FDTFEJLRlsSyN+N60yw1IccigkRMbel4xr7FwRDOypCf3bPIy8DEWrWQwC1Rtig==}
+  '@anywalletkit/protocol-swap2-cow@0.2.1':
+    resolution: {integrity: sha512-UIHHEvEXz2YBGRoCl3dxsI1CI8XFcMR1wcfaX3LnNze5bJqbzHaEcVflCMdjhr6biYicMo17g/7ZMXkxZXW27w==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-curve@0.2.0':
-    resolution: {integrity: sha512-ZiI/uaLgQVkp8qmToSNHu9sBDbL8ExZNQ4hQgUeG6rVk9mn1SJ+b4hXDJmih4nGOS3e3BPxSSL61eeBF3Q94FA==}
+  '@anywalletkit/protocol-swap2-curve@0.2.1':
+    resolution: {integrity: sha512-CPrT5S8zHFswpiUlZdmJJQL+QgamsPJipAceblUuJaHym8uRUc/sSuT1mBBS3IZbEoMdD7GbpZgFFPTbOwDIEw==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-fynd@0.4.0':
-    resolution: {integrity: sha512-zF0rbGVbXA3AYjup6vqy/+UTUVxi8ca+64F6k0Tf0YjPIC/tG5DEImHmM80gJsr6LRGWkNKoG1Jun/7cPBc8Eg==}
+  '@anywalletkit/protocol-swap2-fynd@0.4.1':
+    resolution: {integrity: sha512-05otC/Fvl0gzGAHsB4F3B2GC/+vtI4nBj4gX/71HRrQ070nCPic/RhPt7eiE5/wDsgCwkHDgqomiRkdjHiX2rg==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-jupiter@0.3.15':
-    resolution: {integrity: sha512-gY8/HAEdJzaTaXaWbPkGHtH4zR+KMAyjgxfd6RKAH5rX6nhUozVJF7lvHMboWTM3BxYCHlob0+0z5hp50LSTFg==}
+  '@anywalletkit/protocol-swap2-jupiter@0.3.16':
+    resolution: {integrity: sha512-7WE3rw10p2kNaZE2j8fe8UitoPOkCQM79w4JjdNl3Tw2j5WYLLaVpd+al1n6nD60ltU2djjcCbBTFKxKT4A77Q==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-kyberswap@0.3.0':
-    resolution: {integrity: sha512-c85mHW38K+DJoT+zXHY1QyDXPPtgRxhvXMTQAIFLDWSMPlrjloJ27iZq3UjIWAeu7liTukYaEqU5HZ+DKoXJfA==}
+  '@anywalletkit/protocol-swap2-kyberswap@0.3.1':
+    resolution: {integrity: sha512-NfPUQXA+gsZkYgoK5vJlH9+gOGsB/8+yBKIVtew5om3CU/ip+4UPzr198Rk+j64Px7aR6CZ5k9YjDbUYt8KnMw==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-layerswap@0.1.0':
-    resolution: {integrity: sha512-JOfu140fGABVdtrYAPH9lN6D87LFNtsaDzw1R8+bQblHO9Mpil3oKSk5HZX2aUhgrNGnCFz1IoLo/HBn/Z+Jtg==}
+  '@anywalletkit/protocol-swap2-layerswap@0.1.1':
+    resolution: {integrity: sha512-Fr/hZPb3+mbtpwZVsuhtAQLNQ7rpizkWVgcNnT1mc0ZHsKPEUib2pNNYdaN0uRTIhXHbUoc4EYArv3m8Km+vsQ==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-lifi@0.9.0':
-    resolution: {integrity: sha512-1QPESI4LBMpNOaql3aiHEIGXm+eF7ZjEPmyDDVAdBuEt0/pcrl7YZW5Dd2ATAWTMfCejUQ+ZZjUF6gBOXEtbRQ==}
+  '@anywalletkit/protocol-swap2-lifi@0.9.1':
+    resolution: {integrity: sha512-sH2I5+wWLYEtzLoiyxMr/rmpDpoLhzWxcnxXQHiGBe172drr3HVYCVyNyKXn+FBufOxs58mhuNKW5+W9ZuDgPQ==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-near-intents@0.3.12':
-    resolution: {integrity: sha512-GbYdMi7qJiMfKAZnEmA+75geZi4pWCc02xaOOpaFgEhMWmLxoJy0YC1ldsfIzq6Rx0rSZF9evjK0BXih9J+5Fg==}
+  '@anywalletkit/protocol-swap2-near-intents@0.3.13':
+    resolution: {integrity: sha512-DnKV3XprLGrJZGoCxtlqy38rf4StpPeWbuYM1MV70Y9CXwYV1F0LEszUtjYlfGU0y3xthMGdLsfGaRAZC8B0zw==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-omniston@0.5.14':
-    resolution: {integrity: sha512-ceJDmQOIZK/kfziwQiWou1wdkVYC2D3JW4V9mjqID7L6MJhqJXBq+geR2jjri5H7exBOC/E/D/TD+6v7ejR/Ew==}
+  '@anywalletkit/protocol-swap2-omniston@0.5.15':
+    resolution: {integrity: sha512-A4iUYpIxeY/BUd+gu8s+MZ8GFQFFOTQ6IOfwIxPFr0PSdThxgvH1llbV+QA3PXA75pmpFABrizfwuWujH6KOCA==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-relay@0.1.9':
-    resolution: {integrity: sha512-/mWgdpMeFaR55asRb6Tj5YNPkaRgBBn4ni8q9F6ztbADgkI5/bEKFyvbuGMSdKHX/kpCjZY7bBD947synr4EWA==}
+  '@anywalletkit/protocol-swap2-relay@0.1.11':
+    resolution: {integrity: sha512-RZXV0HEoIUXtL1Gx4Z9ZLiZH9nJ2UdRIy3v01wc0p5NhlCstkrYX6ZGVxO7dXRuDOfUipdBpL2QO4N3CIjM+6g==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-router@0.9.0':
-    resolution: {integrity: sha512-+YkiLw8pucSRb+aGDu88aZtDhxBHwavIVErv19GVjqtpJ4hUMpSZ3cmxhd2fIo3q6jaXsNPj2hA4KdcxfZo+pg==}
+  '@anywalletkit/protocol-swap2-router@0.9.1':
+    resolution: {integrity: sha512-Q5DO/P1oYciQL1ymWujrNRdNRZ1Ud+ae4Y6pE3VoqQgV2UbBAEkVc/L3t0uhhSqSxg7bMk+4EUY1txvQuJEELg==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-stargate@0.1.4':
-    resolution: {integrity: sha512-ADwKqFFWNM2h7nn0Hmn7IwImesr5oLRM2Z2mNi6Q10VUKClzcSFnnPRIgSXyDn7hhvDeLzRR6lkCa7LzCKFBNQ==}
+  '@anywalletkit/protocol-swap2-stargate@0.1.5':
+    resolution: {integrity: sha512-H2vLb4JAjA/OfSqKb8ZyWeY50XXKJnSfgH1LJZx54ydAkNtKmwujF3kGzHxYcz4BXTxvz510BP9jA70D3x1nVA==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-symbiosis@0.1.9':
-    resolution: {integrity: sha512-nwc6Cm8MTOU+c3I7i00sIm3a50LL2yBXVSgTpWaKJpKUndcCcp3vQcBn8yv6oYateijAJv/A2UtPY5eb9W9c0w==}
+  '@anywalletkit/protocol-swap2-symbiosis@0.1.10':
+    resolution: {integrity: sha512-12Ca5gRjBILmTg6h0+3X/aNCM31QA/BZkK7caqjs+1aQyQt2GRvZ6aTCyhHHo9MaM+Dhn0IZAcHRBRj3bkftGA==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-thorchain@0.4.8':
-    resolution: {integrity: sha512-P0yKyVhXondu6qwm4cHwlM1K6iL82bkdFOIlnT6GEcgu+1HlP6RHQgpldgOAHuLfiHhVsHqHOQEBDkMp/9yTsA==}
+  '@anywalletkit/protocol-swap2-thorchain@0.4.9':
+    resolution: {integrity: sha512-gikJ2dV4YVvls0rNi2uNoPbyU4JwptwwZ7mmkIO0JM5VfdgKDCcqJivXbOGZTB6QZJ1cBU/x4PIdfk62x9xKAw==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-uniswap@0.6.0':
-    resolution: {integrity: sha512-rlaXmwTADRgCwYPeiAda0loWYanG8IizOwY9GMLJ3K6recNtrygqu9lMgCvcfSmjo8/v8alEP6+mFwjxIj0J1Q==}
+  '@anywalletkit/protocol-swap2-uniswap@0.6.1':
+    resolution: {integrity: sha512-vR0LAM0YU6wXTyahd5DOY77YVjCx6Oj1AqRmmhTbNE4MVugtPYyk2W2wGveWMZEuG0wNTdarK3mBBehO8/F/XQ==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-usdt0@0.5.8':
-    resolution: {integrity: sha512-k5hCQLrlPj3gAscRzat/Bhoq7J6ZnsYBOFf3wibgapR6AX3MnUpoWz4glwJWRJyFfW0JsaEQ5bdbuxqmaCz/xQ==}
+  '@anywalletkit/protocol-swap2-usdt0@0.5.9':
+    resolution: {integrity: sha512-v+BH4Ayd7fbURS5rqrjnMqxxcy/q6FUBPCJiRa5oqzBMw2UBCTG3OVSE5JNZH2B9CPmlswG54ISKcqxGK53TAw==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
-  '@anywalletkit/protocol-swap2-wrap@0.5.0':
-    resolution: {integrity: sha512-/5OQchmnWMTgXzMECjKQGM3Q10rNuP4hy30bEbEMAAYolVqt691ZfZtiorcR8GvitNmCLKGBcAZ53PNQbKuy7A==}
+  '@anywalletkit/protocol-swap2-wrap@0.5.1':
+    resolution: {integrity: sha512-YAs+qgpdKOyFAVV6FOJLv36A1npKzQdh0RSdnwBw6a9Uv2QVq6Y6qEUOkrOLEaItDq9d/zVdAezLdhNwSKBnww==}
     engines: {node: '>=22'}
     peerDependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
 
   '@anywalletkit/swap2-assets@0.3.0':
     resolution: {integrity: sha512-obVLM45g2r/Cw73a6sUj2Ff/lysvRkt4iMF8Yo3O9ajtJYSQBxNm8p7iU2j0PpzJidYS3BCQ1R7gIJvKwDD0iQ==}
@@ -372,12 +372,12 @@ packages:
     resolution: {integrity: sha512-o7smqIdbmwmmexT5Vwnx/r9Vc2T++DaZBo1kBq1e9keoOo2We2DrPs6sgGPIfWNOtKzn4KKcuJvBHqXcPFghJw==}
     engines: {node: '>=22'}
 
-  '@anywalletkit/wallet-evm@0.8.1':
-    resolution: {integrity: sha512-FAMxORYrOJHFYwFOpEUgSmfSrVUxf7QtdE6m/yVxCPrtCSKjO//Kik76kD2Ny0TPt1J5Pxdvdz1lPCW/dLfVKw==}
+  '@anywalletkit/wallet-evm@0.9.0':
+    resolution: {integrity: sha512-IEBBDsBR+EtHduB5yU4cdhznE3TVLMOMKjVbkvomRAQvw2Nmz1gzvNvs5X2n2BzIKX4nk7o+R7OGef5YL2cUqw==}
     engines: {node: '>=22'}
 
-  '@anywalletkit/wallet-solana@0.6.3':
-    resolution: {integrity: sha512-A4jNbSPK3N5ZUy4ifZD3oVGKuMiVZyoQraCCx8uCliJdYWajDAEJsb1aRuq4TGK5gRF9fBBq7OBvfHgtv6I8Cw==}
+  '@anywalletkit/wallet-solana@0.6.4':
+    resolution: {integrity: sha512-4ZgYndR1aMwW4JgX7p97SDw50qoHR6r2DEM+DNEZwq2SJa7xbf1ic7NdDEhOjM7zCQR1rtRUwd/jooEgkioEYA==}
     engines: {node: '>=22'}
 
   '@asamuzakjp/css-color@4.1.2':
@@ -3347,16 +3347,16 @@ snapshots:
 
   '@adraffy/ens-normalize@1.11.1': {}
 
-  '@anywalletkit/core@0.9.0':
+  '@anywalletkit/core@0.10.0':
     dependencies:
       '@noble/curves': 2.4.0
       '@noble/hashes': 2.4.0
       '@scure/bip32': 2.4.0
       '@scure/bip39': 2.4.0
 
-  '@anywalletkit/protocol-approvals-evm@0.6.1(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-approvals-evm@0.6.2(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
       viem: 2.57.10(typescript@5.9.3)(zod@3.25.76)
     transitivePeerDependencies:
       - bufferutil
@@ -3364,10 +3364,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-0x@0.3.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-0x@0.3.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       viem: 2.57.10(typescript@5.9.3)(zod@3.25.76)
     transitivePeerDependencies:
       - bufferutil
@@ -3375,10 +3375,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-across@0.1.5(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-across@0.1.6(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets': 0.3.0
       viem: 2.57.10(typescript@5.9.3)(zod@3.25.76)
     transitivePeerDependencies:
@@ -3387,10 +3387,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-balancer@0.4.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-balancer@0.4.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets': 0.3.0
       viem: 2.57.10(typescript@5.9.3)(zod@3.25.76)
     transitivePeerDependencies:
@@ -3399,10 +3399,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-cctp@0.6.2(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-cctp@0.6.3(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets': 0.3.0
       viem: 2.57.10(typescript@5.9.3)(zod@3.25.76)
     transitivePeerDependencies:
@@ -3411,10 +3411,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-chainflip@0.4.14(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-chainflip@0.4.15(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@noble/hashes': 2.4.0
       '@scure/base': 2.4.0
       viem: 2.57.10(typescript@5.9.3)(zod@3.25.76)
@@ -3424,9 +3424,9 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-core@0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-core@0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
       '@anywalletkit/swap2-assets': 0.3.0
       '@anywalletkit/tx-preview-evm': 0.5.1(typescript@5.9.3)(zod@3.25.76)
       viem: 2.57.10(typescript@5.9.3)(zod@3.25.76)
@@ -3436,10 +3436,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-cow@0.2.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-cow@0.2.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       viem: 2.57.10(typescript@5.9.3)(zod@3.25.76)
     transitivePeerDependencies:
       - bufferutil
@@ -3447,10 +3447,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-curve@0.2.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-curve@0.2.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets': 0.3.0
       viem: 2.57.10(typescript@5.9.3)(zod@3.25.76)
     transitivePeerDependencies:
@@ -3459,10 +3459,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-fynd@0.4.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-fynd@0.4.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets': 0.3.0
       viem: 2.57.10(typescript@5.9.3)(zod@3.25.76)
     transitivePeerDependencies:
@@ -3471,10 +3471,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-jupiter@0.3.15(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-jupiter@0.3.16(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets': 0.3.0
       '@scure/base': 2.4.0
       '@solana/kit': 8.6.0(typescript@5.9.3)
@@ -3485,11 +3485,11 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-kyberswap@0.3.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-kyberswap@0.3.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
-      '@anywalletkit/protocol-swap2-wrap': 0.5.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/protocol-swap2-wrap': 0.5.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets': 0.3.0
       viem: 2.57.10(typescript@5.9.3)(zod@3.25.76)
     transitivePeerDependencies:
@@ -3498,10 +3498,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-layerswap@0.1.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-layerswap@0.1.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets': 0.3.0
       '@noble/curves': 2.4.0
       '@noble/hashes': 2.4.0
@@ -3512,10 +3512,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-lifi@0.9.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-lifi@0.9.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets': 0.3.0
       '@noble/curves': 2.4.0
       '@noble/hashes': 2.4.0
@@ -3525,10 +3525,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-near-intents@0.3.12(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-near-intents@0.3.13(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets': 0.3.0
     transitivePeerDependencies:
       - bufferutil
@@ -3536,10 +3536,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-omniston@0.5.14(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-omniston@0.5.15(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets': 0.3.0
       '@ston-fi/omniston-sdk': 0.8.12
       '@ton/core': 0.63.1(@ton/crypto@3.3.0)
@@ -3552,10 +3552,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-relay@0.1.9(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-relay@0.1.11(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets': 0.3.0
       '@noble/curves': 2.4.0
       viem: 2.57.10(typescript@5.9.3)(zod@3.25.76)
@@ -3565,10 +3565,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-router@0.9.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-router@0.9.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets': 0.3.0
     transitivePeerDependencies:
       - bufferutil
@@ -3576,10 +3576,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-stargate@0.1.4(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-stargate@0.1.5(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets': 0.3.0
       viem: 2.57.10(typescript@5.9.3)(zod@3.25.76)
     transitivePeerDependencies:
@@ -3588,10 +3588,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-symbiosis@0.1.9(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-symbiosis@0.1.10(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets': 0.3.0
       '@noble/hashes': 2.4.0
       '@scure/base': 2.4.0
@@ -3602,10 +3602,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-thorchain@0.4.8(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-thorchain@0.4.9(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets': 0.3.0
       viem: 2.57.10(typescript@5.9.3)(zod@3.25.76)
     transitivePeerDependencies:
@@ -3614,10 +3614,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-uniswap@0.6.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-uniswap@0.6.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets': 0.3.0
       viem: 2.57.10(typescript@5.9.3)(zod@3.25.76)
     transitivePeerDependencies:
@@ -3626,10 +3626,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-usdt0@0.5.8(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-usdt0@0.5.9(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets': 0.3.0
       '@scure/base': 2.4.0
       viem: 2.57.10(typescript@5.9.3)(zod@3.25.76)
@@ -3639,10 +3639,10 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-wrap@0.5.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-wrap@0.5.1(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
-      '@anywalletkit/protocol-swap2-core': 0.18.0(@anywalletkit/core@0.9.0)(typescript@5.9.3)(zod@3.25.76)
+      '@anywalletkit/core': 0.10.0
+      '@anywalletkit/protocol-swap2-core': 0.19.0(@anywalletkit/core@0.10.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/swap2-assets': 0.3.0
       viem: 2.57.10(typescript@5.9.3)(zod@3.25.76)
     transitivePeerDependencies:
@@ -3662,9 +3662,9 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/wallet-evm@0.8.1(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/wallet-evm@0.9.0(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
       '@noble/curves': 2.4.0
       viem: 2.57.10(typescript@5.9.3)(zod@3.25.76)
     transitivePeerDependencies:
@@ -3673,9 +3673,9 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/wallet-solana@0.6.3(@solana/sysvars@8.6.0(typescript@5.9.3))(typescript@5.9.3)':
+  '@anywalletkit/wallet-solana@0.6.4(@solana/sysvars@8.6.0(typescript@5.9.3))(typescript@5.9.3)':
     dependencies:
-      '@anywalletkit/core': 0.9.0
+      '@anywalletkit/core': 0.10.0
       '@noble/curves': 2.4.0
       '@solana-program/compute-budget': 0.20.0(@solana/kit@8.6.0(typescript@5.9.3))
       '@solana-program/system': 0.16.0(@solana/kit@8.6.0(typescript@5.9.3))

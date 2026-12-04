@@ -297,7 +297,7 @@ test("health read once; keyed venues and listed RPC networks go through cp0x; TH
   await page.goto(PAIR);
   await expect(page.getByTestId("swap-amount")).toHaveValue("0.1");
 
-  await expect.poll(() => proxied(net, "/venue/relay/quote/v2"), {timeout: 15_000}).toBe(true);
+  await expect.poll(() => proxied(net, "/venue/relay/quote/v3"), {timeout: 15_000}).toBe(true);
   await expect.poll(() => proxied(net, "/rpc/8453"), {timeout: 15_000}).toBe(true);
   await expect.poll(() => proxied(net, "/venue/thornode/thorchain/inbound_addresses"), {timeout: 15_000}).toBe(true);
   await expect.poll(() => proxied(net, "/venue/thornode/thorchain/lastblock"), {timeout: 15_000}).toBe(true);
@@ -561,7 +561,7 @@ test("0x and Across go only through cp0x (D38): keyed, their price rounds reach 
   const anon = await page.context().newPage();
   const anonNet = await stubNetwork(anon, origin);
   await anon.goto(ACROSS_PAIR);
-  await expect.poll(() => proxied(anonNet, "/venue/relay/quote/v2"), {timeout: 15_000}).toBe(true);
+  await expect.poll(() => proxied(anonNet, "/venue/relay/quote/v3"), {timeout: 15_000}).toBe(true);
   await anon.goto(`${SAME_NETWORK}&amount=0.1`);
   await anon.reload();
   await expect.poll(() => anonNet.proxy.filter((p) => p.endsWith("/health")).length, {timeout: 15_000}).toBe(2);

@@ -277,7 +277,7 @@ describe("the NEAR engine account behind the gate", () => {
       const {account, calls} = armed([write], {}, reads);
       const e = await account.transfer(send).catch((x: unknown) => x);
       expect(e).toMatchObject({answered: true});
-      expect(swapErrorText(e, "NEAR")).toBe("Not enough NEAR to pay the network fees — nothing was sent.");
+      expect(swapErrorText(e, "NEAR")).toBe("Not enough NEAR to pay the network fees — the swap wasn't sent. Keep more NEAR for gas and try again.");
       expect(calls).toHaveLength(0);
     }
     const unread = armed([write], {}, fakeReads({accountFails: true}));

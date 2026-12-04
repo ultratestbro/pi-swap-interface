@@ -202,21 +202,21 @@ describe("the routing fetch", () => {
   it("a failed health check sends every venue direct", async () => {
     const h = harness(null);
     await h.f(`${BASE}/venue/lifi/quote?a=1`);
-    await h.f(`${BASE}/venue/relay/quote/v2`, {method: "POST", body: "{}"});
-    expect(h.calls.map((c) => c.url)).toEqual(["https://li.quest/v1/quote?a=1", "https://api.relay.link/quote/v2"]);
+    await h.f(`${BASE}/venue/relay/quote/v3`, {method: "POST", body: "{}"});
+    expect(h.calls.map((c) => c.url)).toEqual(["https://li.quest/v1/quote?a=1", "https://api.relay.link/quote/v3"]);
   });
 
   it("the proxy's own failure is retried ONCE direct with the same path, query and body, and the venue stays direct for the page", async () => {
     const h = harness(HEALTH, (url) => (url.startsWith(BASE) ? answer(502, {error: "upstream unreachable"}, "proxy") : answer(200, {quote: 1})));
     const init = {method: "POST", headers: {"content-type": "application/json"}, body: '{"user":"0xabc"}'};
-    const res = await h.f(`${BASE}/venue/relay/quote/v2?x=1`, init);
+    const res = await h.f(`${BASE}/venue/relay/quote/v3?x=1`, init);
     expect(await res.json()).toEqual({quote: 1});
-    expect(h.calls.map((c) => c.url)).toEqual([`${BASE}/venue/relay/quote/v2?x=1`, "https://api.relay.link/quote/v2?x=1"]);
+    expect(h.calls.map((c) => c.url)).toEqual([`${BASE}/venue/relay/quote/v3?x=1`, "https://api.relay.link/quote/v3?x=1"]);
     expect(h.calls[1]!.init?.body).toBe('{"user":"0xabc"}');
     expect(h.calls[1]!.init?.method).toBe("POST");
     expect(h.stopped.get("venue:relay")).toBe(Infinity);
-    await h.f(`${BASE}/venue/relay/quote/v2`, init);
-    expect(h.calls.at(-1)!.url).toBe("https://api.relay.link/quote/v2");
+    await h.f(`${BASE}/venue/relay/quote/v3`, init);
+    expect(h.calls.at(-1)!.url).toBe("https://api.relay.link/quote/v3");
     expect(h.calls).toHaveLength(3);
   });
 
@@ -370,7 +370,7 @@ describe("the routing fetch", () => {
   it("the per-IP daily share counts as a daily limit too; a per-minute 429 stops the venue only for its Retry-After", async () => {
     const t0 = Date.UTC(2026, 10, 12, 12, 0, 0);
     const ip = harness(HEALTH, (url) => (url.startsWith(BASE) ? answer(429, {error: "ip daily limit"}, "proxy", {"retry-after": "43200"}) : answer(200, {})));
-    await ip.f(`${BASE}/venue/relay/quote/v2`, {method: "POST", body: "{}"});
+    await ip.f(`${BASE}/venue/relay/quote/v3`, {method: "POST", body: "{}"});
     expect(ip.stopped.get("venue:relay")).toBe(Date.UTC(2026, 10, 13));
     let first = true;
     const minute = harness(HEALTH, (url) => {
@@ -380,12 +380,12 @@ describe("the routing fetch", () => {
       }
       return answer(200, {});
     });
-    await minute.f(`${BASE}/venue/relay/quote/v2`, {method: "POST", body: "{}"});
+    await minute.f(`${BASE}/venue/relay/quote/v3`, {method: "POST", body: "{}"});
     expect(minute.stopped.get("venue:relay")).toBe(t0 + 60_000);
     // Back on the proxy once the window has passed (a long-lived tab isn't left direct for hours).
     minute.tick(60_001);
-    await minute.f(`${BASE}/venue/relay/quote/v2`, {method: "POST", body: "{}"});
-    expect(minute.calls.at(-1)!.url).toBe(`${BASE}/venue/relay/quote/v2`);
+    await minute.f(`${BASE}/venue/relay/quote/v3`, {method: "POST", body: "{}"});
+    expect(minute.calls.at(-1)!.url).toBe(`${BASE}/venue/relay/quote/v3`);
   });
 
   it("Retry-After: seconds or an HTTP date, 60 s when missing or unreadable, between 1 s and 5 min", () => {
@@ -402,9 +402,9 @@ describe("the routing fetch", () => {
   it.each([401, 403])("an upstream %i on a keyed venue refuses cp0x's key or IP, not the request: asked directly once, the venue direct for the page", async (status) => {
     const h = harness(HEALTH, (url) => (url.startsWith(BASE) ? answer(status, {message: "Invalid API key"}, "upstream") : answer(200, {quote: 1})));
     const init = {method: "POST", headers: {"content-type": "application/json"}, body: '{"user":"0xabc"}'};
-    const res = await h.f(`${BASE}/venue/relay/quote/v2`, init);
+    const res = await h.f(`${BASE}/venue/relay/quote/v3`, init);
     expect(await res.json()).toEqual({quote: 1});
-    expect(h.calls.map((c) => c.url)).toEqual([`${BASE}/venue/relay/quote/v2`, "https://api.relay.link/quote/v2"]);
+    expect(h.calls.map((c) => c.url)).toEqual([`${BASE}/venue/relay/quote/v3`, "https://api.relay.link/quote/v3"]);
     expect(h.calls[1]!.init?.body).toBe('{"user":"0xabc"}');
     expect(h.stopped.get("venue:relay")).toBe(Infinity);
   });
@@ -475,12 +475,12 @@ describe("the routing fetch", () => {
   it("x-cp0x-swap-web only on proxy-bound requests that are preflighted anyway; never on a simple GET, the direct retry, or as x-cp0x-app", async () => {
     const h = harness(HEALTH, (url) => (url.includes("/venue/relay") ? answer(500, {}, "proxy") : answer(200, {})));
     await h.f(`${BASE}/venue/lifi/quote?a=1`, {headers: {accept: "application/json"}});
-    await h.f(`${BASE}/venue/relay/quote/v2`, {method: "POST", headers: {accept: "application/json", "content-type": "application/json"}, body: "{}"});
+    await h.f(`${BASE}/venue/relay/quote/v3`, {method: "POST", headers: {accept: "application/json", "content-type": "application/json"}, body: "{}"});
     await h.f(`${BASE}/rpc/8453`, {method: "POST", headers: {"content-type": "application/json"}, body: "{}"});
     const header = (i: number, name: string) => new Headers(h.calls[i]!.init?.headers).get(name);
     expect(header(0, "x-cp0x-swap-web")).toBeNull();
     expect(header(1, "x-cp0x-swap-web")).toBe("0.1.0");
-    expect(h.calls[2]!.url).toBe("https://api.relay.link/quote/v2");
+    expect(h.calls[2]!.url).toBe("https://api.relay.link/quote/v3");
     expect(header(2, "x-cp0x-swap-web")).toBeNull();
     expect(header(3, "x-cp0x-swap-web")).toBe("0.1.0");
     for (let i = 0; i < h.calls.length; i++) expect(header(i, "x-cp0x-app")).toBeNull();
@@ -829,11 +829,11 @@ describe("the Standard runtime", () => {
     );
     const rt = createStandardRuntime(PLAN, {fetch: fetchImpl as unknown as typeof fetch, timeoutMs: 3_000});
     void rt.start();
-    const quote = rt.fetch(`${BASE}/venue/relay/quote/v2`, {method: "POST", body: "{}"});
+    const quote = rt.fetch(`${BASE}/venue/relay/quote/v3`, {method: "POST", body: "{}"});
     await vi.advanceTimersByTimeAsync(3_000);
     await quote;
     expect(rt.status().health).toBe("unreachable");
-    expect(fetchImpl.mock.calls.map(([u]) => String(u))).toContain("https://api.relay.link/quote/v2");
+    expect(fetchImpl.mock.calls.map(([u]) => String(u))).toContain("https://api.relay.link/quote/v3");
     release(answer(200, HEALTH, null));
     await vi.advanceTimersByTimeAsync(10);
     expect(rt.status().health).toBe("unreachable");
@@ -924,7 +924,7 @@ describe("the Standard runtime", () => {
     });
     const rt = createStandardRuntime(PLAN, {fetch: fetchImpl as unknown as typeof fetch, now: () => now});
     await rt.start();
-    await rt.fetch(`${BASE}/venue/relay/quote/v2`, {method: "POST", body: "{}"});
+    await rt.fetch(`${BASE}/venue/relay/quote/v3`, {method: "POST", body: "{}"});
     const before = rt.status();
     expect(before).toMatchObject({viaProxy: ["lifi"], fellBack: ["relay"]});
     expect(rt.status()).toBe(before);
