@@ -8,13 +8,11 @@ import {useState} from "react";
 import type {SwapToken} from "../../contracts/domain";
 import type {WebRoute} from "../../contracts/routes";
 import {formatAmount} from "../../catalog";
-import {FLOOR_TOLERANCE_BPS, formatRate, rate, routeFloor, routeName} from "../../swap";
+import {FLOOR_TOLERANCE_BPS, formatRate, rate, routeFloor, routeName, SLIPPAGE_PRESETS} from "../../swap";
 import {Button, Field, Icon, ProviderLogo, Sheet, SheetHeader, Spinner, Text, TxReviewCard} from "../../ui";
 import type {CtaState, Held} from "./model";
 import s from "./Form.module.css";
 
-/** The market's usual presets (0.01%, 0.05%, 0.3%); anything else is typed. */
-const PRESETS = [1, 5, 30] as const;
 /** Bounds of a typed slippage (0.01 %–50 %): below that nothing fills, above it the floor means little. */
 const MIN_BPS = 1;
 const MAX_BPS = 5000;
@@ -70,7 +68,7 @@ export function SlippageControl({custom, autoBps, onChange}: SlippageProps) {
             <button type="button" className={s.preset} aria-pressed={custom === null} onClick={() => pick(null)}>
               {`Auto ${bpsLabel(autoBps)}`}
             </button>
-            {PRESETS.map((bps) => (
+            {SLIPPAGE_PRESETS.map((bps) => (
               <button key={bps} type="button" className={s.preset} aria-pressed={custom === bps} onClick={() => pick(bps)}>
                 {bpsLabel(bps)}
               </button>
@@ -94,11 +92,11 @@ export function SlippageControl({custom, autoBps, onChange}: SlippageProps) {
             </Text>
           ) : current < autoBps ? (
             <Text as="p" variant="meta" color="var(--amber)">
-              Below the automatic setting for this pair: venues may quote less often, and a moving price can stop the swap.
+              Below the automatic setting for this pair: venues may quote less often, and if the price moves that much before the block the swap reverts — the network fee is still paid.
             </Text>
           ) : (
             <Text as="p" variant="meta" color="var(--dim)">
-              Auto picks 0.05% on one network between liquid tokens (ETH → USDC, WETH → wstETH, USDC → DAI) and 0.3% across networks or for a smaller token. The review shows the minimum you receive.
+              Auto picks 0.05% on one network between dollar stablecoins (USDC → DAI), 0.1% between other liquid tokens (ETH → USDC, WETH → wstETH) and 0.3% across networks or for a smaller token. The review shows the minimum you receive.
             </Text>
           )}
           <Button block title={parsed !== null ? `Use ${bpsLabel(parsed)}` : "Done"} disabled={!!typed && parsed === null} onClick={() => (parsed !== null ? pick(parsed) : close())} />

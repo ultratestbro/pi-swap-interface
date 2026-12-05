@@ -60,6 +60,8 @@ export {
   FLOOR_TOLERANCE_BPS,
   floorToleranceBps,
   autoSlippageBps,
+  SLIPPAGE_PRESETS,
+  pairAutoSlippageBps,
   balanceProblem,
   etaLabel,
   gasBound,

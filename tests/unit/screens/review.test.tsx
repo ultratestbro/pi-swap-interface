@@ -138,6 +138,18 @@ describe("the review's rows (D34)", () => {
     expect(row(rows, "From / To")).toMatchObject({v: "0x709979…dc79C8", note: "yours on both chains", testId: "swap-review-to"});
   });
 
+  it("a custom slippage under the pair's auto one: the minimum in amber, saying so, and that a revert still costs gas", () => {
+    // USDC Arbitrum → Base: auto 0.3 %.
+    const tight = row(rowsOf({slippageBps: 10}), "Minimum received");
+    expect(tight).toMatchObject({note: "0.1% + margin · below auto 0.3%", color: "var(--amber)"});
+    expect(tight?.tip).toContain("below this pair's automatic 0.3%: if the price moves more before the block, the swap reverts and the network fee is still paid.");
+    for (const bps of [30, 50]) {
+      const ok = row(rowsOf({slippageBps: bps}), "Minimum received");
+      expect(ok?.color).toBeUndefined();
+      expect(ok?.note).toBe(`${bps / 100}% + margin`);
+    }
+  });
+
   it("an allowance already in place that the swap spends from: \"Already approved\", with how much (D55)", () => {
     const rows = reviewRows({req: {...req, slippageBps: 30}, route, from, to, native: ETH, slippage: "Auto slippage 0.3%", approved: 500_000_000_000n});
     expect(row(rows, "Approval")).toMatchObject({v: "Already approved", note: "your approval of 500,000 USDC covers it — spender 0x28b5a0…68cf5d"});

@@ -1455,6 +1455,8 @@ showed a minimum near 12.00; the minimum sat ~1% under the quote even at a custo
   networks (a bridge or an intent fills over minutes) or with a long-tail token (`autoSlippageBps(from, to, sameChain)`).
   The margin follows it: the minimum sits 0.1% under the quote at 0.05%, 0.6% at 0.3%.
 - **Presets 0.01%, 0.05%, 0.3%** and Custom (0.01–50%); every label keeps its precision (`bpsLabel`).
+- **D67 (2026-12-05) changed the two lines above**: on one network 0.05% only between two USD stables, 0.1% between other
+  liquid tokens (ETH → USDC, WETH → wstETH); presets 0.05%, 0.1%, 0.3% (`SLIPPAGE_PRESETS`, math.ts). See D67.
 - **The review once confirmed keeps the terms in view**: the card keeps You pay, You receive, Minimum received and
   Route; the approval, fee, rate and address rows, the Fynd licence note (read before Confirm) and the saved-settings
   notice step aside, so the steps and Confirm fit under the headline.
@@ -2215,6 +2217,17 @@ pin to its latest (protocol-swap2-core 0.19.0, wallet-evm 0.9.0, core 0.10.0, ky
   620 000 for venueGas 300 000 and estimates 200 000 / 400 000; the read side's `gas` passes through; a balance short
   at the limit takes the approval back and sends no swap), `ids-errors.test.ts` (both texts); e2e: Relay through the
   proxy at `/venue/relay/quote/v3`.
+
+**D67 — Auto slippage 0.1% for liquid non-stable pairs on one network; no 0.01% preset; a tight custom slippage is
+flagged on the review (2026-12-05).** Fynd #6 (2.585 WETH → wstETH on Ethereum) reverted with
+`TychoRouter__NegativeSlippage`: the route delivered 2.07989 wstETH against a minimum of 2.08085 — 0.057% under the
+quote, after ~30 s to its block. The user had picked the 0.01% preset; the auto 0.05% would have reverted too.
+- `autoSlippageBps`: on one network 0.05% between two USD stables, 0.1% between other liquid tokens (majors, their
+  wrappers and staked forms), 0.3% otherwise (unchanged). `pairAutoSlippageBps(from, to)` reads it from two tokens (an
+  imported token is long-tail), shared by the form and the review.
+- Presets `SLIPPAGE_PRESETS` = 0.05%, 0.1%, 0.3%: auto is still always one of them. 0.01% can still be typed.
+- The review's "Minimum received" turns amber under the pair's auto slippage ("0.1% + margin · below auto 0.3%"), and
+  its tip says a revert still costs the network fee. The picker's warning says the same.
 
 ## 5. Conventions
 

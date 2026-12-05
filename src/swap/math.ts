@@ -75,17 +75,29 @@ export const DEFAULT_SLIPPAGE_BPS = 50;
 const STABLES = new Set(["USDT", "USDC", "DAI", "USDE", "USDT0", "USDC.E", "USDBC", "PYUSD", "USDG", "USDS", "FDUSD", "TUSD", "USD1", "AUSD", "FRAX", "GHO", "LUSD", "CRVUSD", "FRXUSD", "XDAI", "WXDAI"]);
 const MAJORS = new Set(["ETH", "WETH", "STETH", "WSTETH", "CBETH", "RETH", "WEETH", "BTC", "WBTC", "CBBTC", "BTCB", "TBTC", "SOL", "JITOSOL", "MSOL", "BNB", "WBNB", "TON", "TRX", "POL", "AVAX", "ARB", "OP"]);
 
+/** The slippage presets the web offers (bps): 0.05 %, 0.1 %, 0.3 %. Auto is always one of them; anything else is typed. */
+export const SLIPPAGE_PRESETS = [5, 10, 30] as const;
+
 /**
- * Auto slippage for a pair — web (owner, 2026-11-15): always one of the presets. 0.05% on one network when both sides
- * are liquid (USD stables, majors and their wrappers / liquid-staking forms: ETH → USDC, WETH → wstETH, USDC → DAI),
- * the market's usual default; 0.3% otherwise — across networks (a bridge or an intent is filled over minutes, not one
- * block) or with a long-tail token. A pair that needs more takes a custom value. (Mobile: 0.3% for two stables, 0.5%
- * for majors, 1% for anything else.)
+ * Auto slippage for a pair — web: always one of the presets (owner, 2026-11-15). On one network: 0.05 % between two USD
+ * stables (USDC → DAI), 0.1 % between other liquid tokens — majors and their wrappers / liquid-staking forms (ETH →
+ * USDC, WETH → wstETH; 2026-12-05: Fynd #6, WETH → wstETH, reverted when the price moved 0.06 % in the ~30 s before
+ * its block, so 0.05 % is too tight there). 0.3 % otherwise — across networks (a bridge or an intent is filled over
+ * minutes, not one block) or with a long-tail token. A pair that needs more takes a custom value. (Mobile: 0.3 % for
+ * two stables, 0.5 % for majors, 1 % for anything else.)
  */
 export function autoSlippageBps(fromSymbol: string, toSymbol: string, sameChain = false): number {
-  const liquid = (s: string) => STABLES.has(s.toUpperCase()) || MAJORS.has(s.toUpperCase());
-  return sameChain && liquid(fromSymbol) && liquid(toSymbol) ? 5 : 30;
+  const stable = (s: string) => STABLES.has(s.toUpperCase());
+  const liquid = (s: string) => stable(s) || MAJORS.has(s.toUpperCase());
+  if (!sameChain || !liquid(fromSymbol) || !liquid(toSymbol)) return 30;
+  return stable(fromSymbol) && stable(toSymbol) ? 5 : 10;
 }
+
+/** A pair's auto slippage from its two tokens: an imported token (D39) is long-tail whatever its symbol says. */
+export const pairAutoSlippageBps = (
+  from: {symbol: string; imported?: true; caip2: string},
+  to: {symbol: string; imported?: true; caip2: string},
+): number => autoSlippageBps(from.imported ? "" : from.symbol, to.imported ? "" : to.symbol, from.caip2 === to.caip2);
 
 export const slippageLabel = (bps: number) => `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 1)}%`;
 

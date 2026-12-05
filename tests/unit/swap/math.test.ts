@@ -12,6 +12,8 @@ import {
   trimNativeMax,
   minWithSlippage,
   autoSlippageBps,
+  pairAutoSlippageBps,
+  SLIPPAGE_PRESETS,
   floorToleranceBps,
   rate,
   parsePastedAmount,
@@ -75,21 +77,30 @@ describe("sanitizeAmountInput", () => {
 });
 
 describe("slippage", () => {
-  it("web: auto is always a preset — 0.05% on one network between liquid tokens, 0.3% otherwise", () => {
-    // One network, both liquid (stables, majors and their wrappers / staked forms): 0.05 %.
-    expect(autoSlippageBps("ETH", "usdc", true)).toBe(5);
-    expect(autoSlippageBps("WETH", "wstETH", true)).toBe(5);
+  it("web: auto is always a preset — on one network 0.05% between stables, 0.1% between other liquid tokens; 0.3% otherwise", () => {
+    // One network, two USD stables: 0.05 %.
     expect(autoSlippageBps("USDC", "DAI", true)).toBe(5);
     // Curve's and Frax's dollars and Gnosis' native dollar (and its wrapper) are stables too (owner, 2026-11-28).
     for (const s of ["crvUSD", "frxUSD", "xDAI", "WXDAI"]) expect(autoSlippageBps(s, "USDC", true), s).toBe(5);
-    expect(autoSlippageBps("crvUSD", "USDC", false)).toBe(30);
-    expect(autoSlippageBps("WBTC", "cbBTC", true)).toBe(5);
+    // One network, liquid but not two stables (majors, wrappers, staked forms): 0.1 % — Fynd #6 (WETH → wstETH) reverted
+    // at a 0.06 % move.
+    expect(autoSlippageBps("ETH", "usdc", true)).toBe(10);
+    expect(autoSlippageBps("WETH", "wstETH", true)).toBe(10);
+    expect(autoSlippageBps("WBTC", "cbBTC", true)).toBe(10);
     // Across networks, or a long-tail token: 0.3 %.
+    expect(autoSlippageBps("crvUSD", "USDC", false)).toBe(30);
     expect(autoSlippageBps("USDC", "USDT")).toBe(30);
     expect(autoSlippageBps("ETH", "SOL")).toBe(30);
     expect(autoSlippageBps("ETH", "PEPE", true)).toBe(30);
     expect(autoSlippageBps("SSV", "SOL")).toBe(30);
-    for (const [a, b, same] of [["ETH", "USDC", true], ["ETH", "PEPE", false]] as const) expect([1, 5, 30]).toContain(autoSlippageBps(a, b, same));
+    for (const [a, b, same] of [["USDC", "DAI", true], ["ETH", "USDC", true], ["ETH", "PEPE", false]] as const)
+      expect(SLIPPAGE_PRESETS as readonly number[]).toContain(autoSlippageBps(a, b, same));
+  });
+  it("web: a pair's auto slippage reads an imported token as long-tail, and the networks from the tokens", () => {
+    const t = (symbol: string, caip2 = "eip155:1", imported?: true) => ({symbol, caip2, ...(imported ? {imported} : {})});
+    expect(pairAutoSlippageBps(t("WETH"), t("wstETH"))).toBe(10);
+    expect(pairAutoSlippageBps(t("WETH"), t("wstETH", "eip155:1", true))).toBe(30);
+    expect(pairAutoSlippageBps(t("USDC"), t("USDC", "eip155:8453"))).toBe(30);
   });
   it("web: the execution margin never exceeds the slippage, and stays 0.5% at or above it", () => {
     expect(floorToleranceBps(5)).toBe(5n);
