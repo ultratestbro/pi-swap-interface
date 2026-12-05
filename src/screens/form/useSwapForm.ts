@@ -13,7 +13,7 @@ import {getRuntimeConfig, rememberSlippage, rememberedSlippage, setHashQuery, sl
 import {chainBySlugWeb, checkRecipient, defaultPair, flipPair, pickSide} from "../../catalog";
 import {
   DEFAULT_SLIPPAGE_BPS,
-  autoSlippageBps,
+  pairAutoSlippageBps,
   balanceProblem,
   canPreview,
   formatUnits,
@@ -76,8 +76,6 @@ export function openingPair(tokens: SwapTokensState, preset: FormPreset, payKeys
   return p;
 }
 
-/** What auto slippage reads a token as: an imported one (D39) is long-tail whatever its symbol says. */
-const slippageSymbol = (t: Pick<SwapToken, "symbol" | "imported">): string => (t.imported ? "" : t.symbol);
 
 /**
  * The gas a MAX keeps back on a gas token (native, or Celo CELO / Arc USDC), 0 otherwise — in the TOKEN's own
@@ -119,7 +117,7 @@ export function useSwapForm(tokens: SwapTokensState, preset: FormPreset, hasWall
   const from = pair ? tokens.byKey.get(pair.pay) : undefined;
   const to = pair ? tokens.byKey.get(pair.receive) : undefined;
   const amountIn = from ? parseUnits(text, from.decimals) : null;
-  const autoBps = from && to ? autoSlippageBps(slippageSymbol(from), slippageSymbol(to), from.caip2 === to.caip2) : DEFAULT_SLIPPAGE_BPS;
+  const autoBps = from && to ? pairAutoSlippageBps(from, to) : DEFAULT_SLIPPAGE_BPS;
   // Another pair (or the first): the custom slippage remembered for it, else Auto (D58).
   const slipPair = from && to ? slippagePairKey(from.key, to.key) : null;
   const slippage = slip.pair === slipPair ? slip.bps : from && to ? rememberedSlippage(from.key, to.key) : null;

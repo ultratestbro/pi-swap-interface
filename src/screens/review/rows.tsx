@@ -19,6 +19,7 @@ import {
   formatRate,
   gasBound,
   impliedSlippagePct,
+  pairAutoSlippageBps,
   providerName,
   rate,
   routeFloor,
@@ -72,6 +73,9 @@ export function reviewRows({
   const r = rate(req.amountIn, from.decimals, route.destAmount, to.decimals);
   const nativeSymbol = native?.symbol ?? "the native coin";
   const cross = from.caip2 !== to.caip2;
+  // A custom slippage under the pair's auto one (2026-12-05: Fynd #6 at 0.01 % reverted when WETH → wstETH moved 0.06 %).
+  const autoBps = pairAutoSlippageBps(from, to);
+  const tight = req.slippageBps < autoBps;
   const name = providerName(route.provider);
   const eta = etaLabel(route.etaSeconds);
   // The route by its name ("Circle CCTP · Standard", D47); the trust badge and its text speak of the venue.
@@ -99,9 +103,10 @@ export function reviewRows({
     {
       k: "Minimum received",
       v: amountText(routeFloor(route), to.decimals, to.symbol),
-      note: `${bpsLabel(req.slippageBps)} + margin`,
+      note: tight ? `${bpsLabel(req.slippageBps)} + margin · below auto ${bpsLabel(autoBps)}` : `${bpsLabel(req.slippageBps)} + margin`,
       // The venue's own minimum is `slippage` under the quote; the enforced floor is a further margin below it.
-      tip: `${slippage} + ${bpsLabel(route.floorBps ?? Number(FLOOR_TOLERANCE_BPS))} margin · quoted ${impliedSlippagePct(route.destAmount, route.minDestAmount).toFixed(2)}%. The swap is refused if it would deliver less.`,
+      tip: `${slippage} + ${bpsLabel(route.floorBps ?? Number(FLOOR_TOLERANCE_BPS))} margin · quoted ${impliedSlippagePct(route.destAmount, route.minDestAmount).toFixed(2)}%. The swap is refused if it would deliver less.${tight ? ` That is below this pair's automatic ${bpsLabel(autoBps)}: if the price moves more before the block, the swap reverts and the network fee is still paid.` : ""}`,
+      ...(tight ? { color: "var(--amber)" } : {}),
       testId: "swap-review-min",
     },
     {
