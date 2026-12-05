@@ -279,6 +279,13 @@ describe("submission (execute's runner records)", () => {
     expect(swapSteps(rec({status: "action-required"}), "Base").at(-1)).toMatchObject({label: "Claim USDC on Base", state: "active"});
   });
 
+  it("an approval being taken back: the wallet's step names it, not the swap's confirmation", () => {
+    const steps = swapSteps(sub({stage: "revoking", approved: true, fromSymbol: "WETH"}), "Ethereum");
+    expect(steps.map((s) => `${s.key}:${s.state}`)).toEqual(["approve:done", "confirm:active", "swap:todo", "deliver:todo"]);
+    expect(steps.find((s) => s.key === "confirm")!.label).toBe("Take back the WETH approval");
+    expect(statusView(sub({stage: "revoking", approved: true, fromSymbol: "WETH"}), "Ethereum")).toMatchObject({label: "Taking back the WETH approval"});
+  });
+
   it("a Permit2 venue's token sale (0x, D38): the permit first — the approval and the swap untouched while the wallet holds it", () => {
     const zx = (over: Partial<SwapRecord> = {}) => sub({provider: "zeroex", permit: true, fromSymbol: "USDC", ...over});
     const states = (r: SwapRecord) => swapSteps(r, "Base").map((s) => `${s.key}:${s.state}`);

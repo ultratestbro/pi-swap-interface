@@ -708,7 +708,7 @@ interface Armed {
  * `recordSignature` after the wallet signed the armed Permit2 permit: the only bytes the armed swap call may then carry
  * after its data (D38).
  */
-export function createSwapGate(chain: string, onSign?: (kind: "gpv2Permit" | "gpv2Order") => void) {
+export function createSwapGate(chain: string, onSign?: (kind: "gpv2Permit" | "gpv2Order" | "revoke") => void) {
   let armed: Armed | null = null;
   /** token|spender → the largest allowance this execution sent the wallet to grant. */
   const grants = new Map<string, bigint>();
@@ -743,8 +743,11 @@ export function createSwapGate(chain: string, onSign?: (kind: "gpv2Permit" | "gp
         a.revokes.some(
           (x) => grants.has(key(x.token, x.spender)) && matches({kind: "call", to: x.token, data: approveData(x.spender, 0n), value: 0n}, intent.method, intent.raw),
         )
-      )
+      ) {
+        // The wallet is about to show approve(0): the progress sheet says why, not "Confirm the transaction".
+        onSign?.("revoke");
         return true;
+      }
       // A CoW order's restore (D48): approve(spender, n) below what this run granted on that token — it only lowers it.
       if (intent.method === "sendTransaction") {
         const r = (intent.raw && typeof intent.raw === "object" ? intent.raw : {}) as Record<string, unknown>;
@@ -757,8 +760,10 @@ export function createSwapGate(chain: string, onSign?: (kind: "gpv2Permit" | "gp
           toBig(r.value) === 0n &&
           a.revokes.some((x) => x.lower && same(x.token, String(r.to)) && same(x.spender, ap.spender) && (x.restoreTo === undefined || x.restoreTo === ap.amount)) &&
           matches({kind: "call", to: String(r.to), data: approveData(ap.spender, ap.amount), value: 0n}, intent.method, intent.raw)
-        )
+        ) {
+          onSign?.("revoke");
           return true;
+        }
       }
       if (a.until < now) {
         for (const e of a.writes) e.used = true;

@@ -27,6 +27,7 @@ export function activeDetail(r: SwapRecord): string | undefined {
     if (r.stage === "approving") return (r.approvals ?? 1) > 1 ? "Two approvals — waiting for the network" : "Waiting for the network to confirm it";
     if (r.stage === "requoting") return "The approval took a while — refreshing the quote";
     if (r.stage === "preflight") return "Checking the route";
+    if (r.stage === "revoking") return "The swap can't go out at the terms you reviewed — your wallet asks to take the approval back";
     if (r.stage === "broadcast") return "Sending";
     return "Waiting for your wallet";
   }

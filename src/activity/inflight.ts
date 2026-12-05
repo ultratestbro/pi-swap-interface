@@ -18,6 +18,7 @@ const STAGE_LABEL: Record<ExecStage, (symbol: string) => string> = {
   requoting: () => "Refreshing the quote",
   preflight: () => "Checking the route",
   signing: () => "Signing the swap",
+  revoking: (s) => `Taking back the ${s} approval`,
   broadcast: () => "Sending the swap",
 };
 
@@ -477,9 +478,11 @@ export function swapSteps(r: SwapRecord, toChainName: string): SwapStep[] {
     steps.push({key: "swap", label: `A solver fills ${r.fromSymbol} → ${r.toSymbol}`, state: delivered ? "done" : bad ? "failed" : sent ? "active" : "todo"});
     return steps;
   }
+  // The engine takes back an approval it granted (the swap won't go out): the wallet's prompt is approve(0), not the swap.
+  const revoking = r.status === "submitting" && r.stage === "revoking";
   steps.push({
     key: "confirm",
-    label: signed ? "You confirmed the transaction" : "Confirm the transaction",
+    label: signed ? "You confirmed the transaction" : revoking ? `Take back the ${r.fromSymbol} approval` : "Confirm the transaction",
     state: signed ? "done" : stopped ? (!atPermit && (pastApproval || !(r.approvals ?? 0)) ? "failed" : "todo") : unsure || (pastApproval && !approving && !permitting) ? "active" : "todo",
   });
   // A swap transaction that reverted or was replaced in the wallet was sent but swapped nothing (D57).

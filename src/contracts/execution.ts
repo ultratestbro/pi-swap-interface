@@ -48,6 +48,11 @@ export interface ExecutionPhaseDetail {
   hash?: string;
   /** The page's own: a CoW order's gas-free permit is what the wallet is asked to sign now (D48). */
   permit?: true;
+  /**
+   * The page's own: the wallet is asked to take back an approval this execution granted — the swap won't go out (the
+   * re-quote after the approval came in under the reviewed minimum, or another refusal). The engine names no phase.
+   */
+  revoke?: true;
 }
 
 export type EvmTransport = "injected" | "walletconnect";

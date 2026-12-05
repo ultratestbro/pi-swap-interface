@@ -63,7 +63,11 @@ export function startSwap(input: StartSwapInput, deps: ExecuteDeps = {}): Promis
 
   return new Promise<string>((resolve, reject) => {
     const step = (phase: ExecutionPhase, detail?: ExecutionPhaseDetail) => {
-      const stage: ExecStage = detail?.permit || (permit && phase === "signing" && (last === undefined || last === "requoting")) ? "permit" : phase;
+      const stage: ExecStage = detail?.revoke
+        ? "revoking"
+        : detail?.permit || (permit && phase === "signing" && (last === undefined || last === "requoting"))
+          ? "permit"
+          : phase;
       last = stage;
       const total = stage === "approving" ? detail?.total : undefined;
       // The engine names the wallet's hash the moment it broadcasts. Kept at once: a tab that dies while the engine
@@ -134,7 +138,10 @@ export function startSwap(input: StartSwapInput, deps: ExecuteDeps = {}): Promis
           return;
         }
         // Not sent: the engine stopped before the broadcast (a record that carries a source hash took the branch above).
-        updateSwap(localId, (r) => (r.sourceHash ? r : {...r, status: "not-sent", error: swapErrorText(e, nativeSymbolOf(from.caip2)), updatedAt: Date.now()}));
+        // The wallet was asked to take the approval back first (stage "revoking"): the reason says so, or the extra prompt
+        // reads as the page sending something other than the swap.
+        const tookBack = last === "revoking" ? ` Your wallet was then asked to take back the ${from.symbol} approval — that was the extra transaction.` : "";
+        updateSwap(localId, (r) => (r.sourceHash ? r : {...r, status: "not-sent", error: `${swapErrorText(e, nativeSymbolOf(from.caip2))}${tookBack}`, updatedAt: Date.now()}));
       })
       .finally(() => {
         setRunning(localId, false);

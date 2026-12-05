@@ -342,6 +342,18 @@ describe("planWrites → the per-execution gate", () => {
     expect(gate.consume(revoke(USDC, SPENDER))).toBe(false);
   });
 
+  it("tells the page when the wallet is about to be asked for a revoke — and for nothing else the plan armed", () => {
+    const seen: string[] = [];
+    const gate = createSwapGate("eip155:1", (kind) => seen.push(kind));
+    const {writes, revokes} = planWrites(plan());
+    gate.arm(writes, revokes);
+    expect(gate.consume(send({to: USDC, data: approveData(SPENDER, 100_000_000n), value: 0n}))).toBe(true);
+    gate.recordGrant(USDC, SPENDER);
+    expect(seen).toEqual([]);
+    expect(gate.consume(send({to: USDC, data: approveData(SPENDER, 0n), value: 0n}))).toBe(true);
+    expect(seen).toEqual(["revoke"]);
+  });
+
   it("expires 15 minutes after each (re)arm; revokes don't", () => {
     const gate = createSwapGate("eip155:1");
     const {writes, revokes} = planWrites(plan());

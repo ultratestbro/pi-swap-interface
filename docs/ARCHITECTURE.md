@@ -2229,6 +2229,16 @@ quote, after ~30 s to its block. The user had picked the 0.01% preset; the auto 
 - The review's "Minimum received" turns amber under the pair's auto slippage ("0.1% + margin · below auto 0.3%"), and
   its tip says a revert still costs the network fee. The picker's warning says the same.
 
+**D68 — An approval the engine takes back has its own step (2026-12-05).** Same Fynd swap: twice the wallet asked for
+approve(0) where the page read "Confirm the transaction" — the re-quote after the approval came in under the reviewed
+minimum (at 0.01%), so swap2-core revoked the approval it had just granted, and the page named no step for it.
+- The gate calls its `onSign("revoke")` when it lets an engine revoke (or a D55 restore) through; execute turns it into
+  `onPhase("signing", {revoke: true})`, the runner into stage `revoking` (`ExecStage`).
+- The status reads "Taking back the WETH approval"; the confirm step "Take back the WETH approval"; the detail "The swap
+  can't go out at the terms you reviewed — your wallet asks to take the approval back". A tab closed then is `not-sent`
+  (no swap prompt was open).
+- The not-sent reason ends "Your wallet was then asked to take back the WETH approval — that was the extra transaction."
+
 ## 5. Conventions
 
 - **TypeScript**: strict, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` (use `import type`). Named exports

@@ -4,7 +4,7 @@ import {beforeEach, describe, expect, it, vi} from "vitest";
 import type {SwapToken} from "../../../src/contracts/domain";
 import type {EvmSourceSigner, StartSwapInput} from "../../../src/contracts/execution";
 
-type Phase = (p: string, d?: {total?: number; hash?: string}) => void;
+type Phase = (p: string, d?: {total?: number; hash?: string; revoke?: true}) => void;
 const exec = vi.hoisted(() => ({run: undefined as undefined | ((onPhase: Phase) => Promise<unknown>)}));
 vi.mock("../../../src/execute/execute", () => ({
   executeSwap: (input: {onPhase: Phase}) => exec.run!(input.onPhase),
@@ -174,6 +174,28 @@ describe("startSwap", () => {
     await flush();
     await flush();
     expect(find(id)).toMatchObject({status: "not-sent", error: "You declined in your wallet — nothing was sent."});
+  });
+
+  it("an approval taken back after a refused re-quote: its own stage while the wallet asks, and the reason names the extra transaction", async () => {
+    let phase!: Phase;
+    let fail!: (e: unknown) => void;
+    exec.run = (onPhase) => {
+      phase = onPhase;
+      return new Promise((_, reject) => {
+        fail = reject;
+        onPhase("approving", {total: 1});
+      });
+    };
+    const id = await startSwap(input());
+    phase("requoting");
+    phase("signing", {revoke: true});
+    expect(find(id)).toMatchObject({status: "submitting", stage: "revoking", approved: true});
+    fail(new Error("swap2: no route available :: fynd: floor breach (min=1 < floor=2)"));
+    await flush();
+    expect(find(id)).toMatchObject({
+      status: "not-sent",
+      error: "The price moved below your minimum — nothing was swapped. Review it again. Your wallet was then asked to take back the USDT approval — that was the extra transaction.",
+    });
   });
 
   it("a maybe-sent broadcast is tracked, never offered again", async () => {

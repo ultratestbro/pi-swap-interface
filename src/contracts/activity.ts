@@ -24,7 +24,7 @@ export type SwapStatus =
  * D38) is asked for its one-time Permit2 signature first — the engine calls that `signing` too, but it is off-chain
  * and sends nothing (the runner tells the two apart).
  */
-export type ExecStage = ExecutionPhase | "permit";
+export type ExecStage = ExecutionPhase | "permit" | "revoking";
 
 export interface SwapRecord {
   /** The swap2 id (`awk1.<provider>.<intent>[.<sourceTxHash>[.<destTxHash>[.ok]]]`), or `local.<ts>` before the engine names it. */

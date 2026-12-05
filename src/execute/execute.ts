@@ -227,7 +227,9 @@ export async function executeSwap(input: ExecuteSwapInput, deps: ExecuteDeps = {
   const {from, to, reviewed} = input;
   return withSwapLock(swapLockName(reviewed.fromChain, reviewed.refundAddress), async () => {
     // A CoW signature (D48) has no engine phase of its own: the gate names it as the wallet is asked.
-    const gate = createSwapGate(reviewed.fromChain, (kind) => input.onPhase?.("signing", kind === "gpv2Permit" ? {permit: true} : undefined));
+    const gate = createSwapGate(reviewed.fromChain, (kind) =>
+      input.onPhase?.("signing", kind === "gpv2Permit" ? {permit: true} : kind === "revoke" ? {revoke: true} : undefined),
+    );
     const signWindow = signingWindow();
     const account = await openAccount(input, gate, signWindow, deps);
     // A TON payer's cell body (D35): the BoC the engine is handed is what is checked, armed and signed.
