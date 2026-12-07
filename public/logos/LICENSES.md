@@ -70,6 +70,10 @@ cp0x showing its name and logo as a route's source. Not relicensed here.
 (`https://layerswap.io/favicon/apple-touch-icon.png`, 180 px), downscaled here (2026-12-01) to 32 / 64 px. Layerswap's
 trademark, used nominatively to name the venue; no endorsement is implied, and it is not relicensed here.
 
+`oneinch.png`, `oneinch@2x.png` (1inch) — 1inch's own app icon, its mark on its black tile
+(`https://1inch.com/favicon/apple-touch-icon.png`, 180 px), downscaled here (2026-12-07) to 32 / 64 px. 1inch's
+trademark, used nominatively to name the venue; no endorsement is implied, and it is not relicensed here.
+
 ## `walletconnect.svg` — WalletConnect's icon
 
 `Icon/Blue (Default)/Icon.svg` from WalletConnect's brand toolkit, https://github.com/WalletConnect/walletconnect-assets

@@ -46,6 +46,7 @@ import {GPV2_VAULT_RELAYER} from "@anywalletkit/protocol-swap2-core";
 import {COW_DEPLOYMENTS, deploymentOf} from "@anywalletkit/protocol-swap2-cow";
 import {kyberChain, kyberPins} from "@anywalletkit/protocol-swap2-kyberswap/router";
 import {LAYERSWAP_DEPOSITORY} from "@anywalletkit/protocol-swap2-layerswap/config";
+import {oneInchPins} from "@anywalletkit/protocol-swap2-1inch/router";
 import {appProviders, layerswapDepositoryServes, orderSpender, zeroExServes, zeroExSettlers} from "../swap";
 import type {TronRule, VenueRule} from "./gate";
 
@@ -119,6 +120,9 @@ export const VENUE_RULES: Readonly<Record<string, VenueRule>> = {
   kyberswap: pinned(kyberPins),
   // Layerswap (D64): the pinned Depository per chain — depositNative / depositERC20, rebuilt and held by the module.
   layerswap: pinned(layerswapGatePins),
+  // 1inch Classic (D69): the chain's pinned Aggregation Router V6 — the call target and the one spender (an exact
+  // approval of the input, spent by the swap itself), from its package (oneInchPins), never its API's word.
+  oneinch: pinned(oneInchPins),
   near_intents: {kind: "deposit"},
 };
 

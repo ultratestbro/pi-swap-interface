@@ -122,7 +122,9 @@ describe("the page's 0x and Across slots (standardProxyOnly) and buildProviders'
     expect([cfg.standardProxyOnly("zeroex")?.live(), cfg.standardProxyOnly("across")?.live()]).toEqual([true, false]);
     expect([cfg.proxyVenueLive("zeroex"), cfg.proxyVenueLive("across")]).toEqual([true, false]);
     const providers = buildProviders();
-    expect(providers.map((p) => p.name).slice(-3)).toEqual(["fynd", "zeroex", "across"]);
+    // 1inch's slot is built last (D69); like Across here, it carries nothing while health doesn't key it.
+    expect(providers.map((p) => p.name).slice(-4)).toEqual(["fynd", "zeroex", "across", "oneinch"]);
+    expect(cfg.proxyVenueLive("oneinch")).toBe(false);
     expect(providers.find((p) => p.name === "zeroex")?.supportsRoute(...sameBase)).toBe(true);
     expect(providers.find((p) => p.name === "across")?.supportsRoute(...baseToArb)).toBe(false);
   });

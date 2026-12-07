@@ -2239,6 +2239,29 @@ minimum (at 0.01%), so swap2-core revoked the approval it had just granted, and 
   (no swap prompt was open).
 - The not-sent reason ends "Your wallet was then asked to take back the WETH approval — that was the extra transaction."
 
+**D69 — 1inch Classic, Standard only, through cp0x's proxy (owner, 2026-12-07).** Any Wallet Kit's release of
+2026-12-07 adds protocol-swap2-1inch 0.1.0 and protocol-swap2-uniswapx 0.1.0 (the owner: "новые модули нужно добавить
+в swap"). This entry is 1inch Classic; Fusion and UniswapX (signed orders) come with their own gate rules.
+- The module's LOCAL provider runs here (`oneInchProvider`, apiKey = PROXY_KEY_PLACEHOLDER, baseUrl = cp0x's
+  `/venue/oneinch` slot), built only in Standard mode and asked only while health keys it (`whileLive`): 1inch's API
+  takes no call without a key, and the key is cp0x's (cp0x-api `ONE_INCH_API_KEY`). Never direct, so not in Public or
+  Custom.
+- Same network on its five chains (Ethereum, BNB Chain, Polygon, Robinhood Chain, Base). Every check runs on this
+  device: the `/swap` calldata decoded strictly and held to the request (pinned Aggregation Router V6, tokens, amount,
+  receiver, minimum, flags 0), an `unoswap*` route's pools proven on chain over the page's RPCs, 1inch's own fee read
+  from `/quote` and itemized (`fees: protocol, included`; live 0.30 %, 0.10 % between stables), the swap simulated
+  before an approval and again before signing, gas the account's own estimate.
+- Gate (pins.ts): the chain's router from the package (`oneInchPins`) as the one call target and spender. The module
+  approves exactly the input and revokes it when unspent whatever the Approvals settings (`exactAllowanceOnly`: the
+  router is also the Limit Order Protocol). `orderSpender` names the router for a dry quote's review.
+- Previews: like 0x, only while the proxy carries it (KEYED_PREVIEW_VENUES); a blank destination gets the sample
+  (FILLS_DESTINATION). The proxy caps 1inch at 3 000 calls a day (the Dev plan is 100 000 a month).
+- Tile: 1inch's own app icon (public/logos/LICENSES.md). Stats name it "1inch" (cp0x-api VENUE_NAMES).
+- **cp0x-api first**: the `oneinch` venue (and `ONE_INCH_API_KEY` in its env) must be live before this page ships;
+  until then health says "anonymous" and 1inch is simply not asked.
+- Tests: `tests/unit/swap/oneinch.test.ts` (the slot and placeholder key, no fee/referrer/permit, the fee itemized, a
+  tampered router / receiver / minimum / flag refused before a price, scope, the gate's pins).
+
 ## 5. Conventions
 
 - **TypeScript**: strict, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` (use `import type`). Named exports

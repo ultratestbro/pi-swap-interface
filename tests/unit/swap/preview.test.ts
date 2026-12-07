@@ -80,7 +80,7 @@ describe("preview params (D7: placeholders only inside the engine's preview roun
   });
 
   it("a blank destination is filled with the destination family's sample only where the venue can't quote without one", () => {
-    expect([...FILLS_DESTINATION].sort()).toEqual(["balancer", "chainflip", "curve", "fynd", "near_intents", "thorchain", "uniswap"]);
+    expect([...FILLS_DESTINATION].sort()).toEqual(["balancer", "chainflip", "curve", "fynd", "near_intents", "oneinch", "thorchain", "uniswap"]);
     for (const p of FILLS_DESTINATION) expect(previewAddressing(p, previewReq())).toEqual({destAddress: PREVIEW_PLACEHOLDER.evm});
     expect(previewAddressing("thorchain", previewReq({to: BTC}))).toEqual({destAddress: PREVIEW_PLACEHOLDER.btc});
     // Relay flags a blank-address quote as a placeholder itself and never issues it: a value here would bypass that.
@@ -128,7 +128,7 @@ describe("preview params (D7: placeholders only inside the engine's preview roun
   });
 
   it("LI.FI, Fynd, 0x and Across only while cp0x's proxy carries them, read on each call; signer-only venues sit out 'another address'", () => {
-    expect([...KEYED_PREVIEW_VENUES].sort()).toEqual(["across", "fynd", "lifi", "zeroex"]);
+    expect([...KEYED_PREVIEW_VENUES].sort()).toEqual(["across", "fynd", "lifi", "oneinch", "zeroex"]);
     // 0x and Across (D38): previewed like Fynd, through their own slot only; each fills its own blank addresses.
     for (const p of ["zeroex", "across"]) {
       expect(PREVIEW_VENUES.has(p), p).toBe(true);

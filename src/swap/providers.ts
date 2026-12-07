@@ -17,6 +17,8 @@
  * - kyberswap (D52) in every mode, but in Standard only through cp0x's proxy with cp0x's gateway key (KyberSwap's
  *   terms for cp0x's traffic) and only while health keys it — never its keyless API from a cp0x page; Public and
  *   Custom ask KyberSwap's keyless public API from this browser, which never contacts cp0x there.
+ * - oneinch (D69, 1inch Classic) only in Standard mode, through cp0x's proxy with cp0x's key while health keys it: the
+ *   1inch API takes no call without one, and it can't ship in a page. Every check runs here.
  * - layerswap (D64) in every mode, keyless and straight from this browser to Layerswap's API (it answers any origin);
  *   its sources are EVM (the pinned Depository), Solana and TON only — Tron and Bitcoin stay off until a funded run.
  * Allowlists (LI.FI targets, THORChain routers, Omniston contracts) are code
@@ -46,6 +48,8 @@ import {ZEROEX_CHAINS, zeroExChain, zeroExChainId} from "@anywalletkit/protocol-
 import {acrossProvider} from "@anywalletkit/protocol-swap2-across/provider";
 import {cowProvider} from "@anywalletkit/protocol-swap2-cow/provider";
 import {kyberswapProvider} from "@anywalletkit/protocol-swap2-kyberswap/provider";
+import {oneInchProvider} from "@anywalletkit/protocol-swap2-1inch/provider";
+import {ONEINCH_CHAINS} from "@anywalletkit/protocol-swap2-1inch/router";
 import {layerswapProvider} from "@anywalletkit/protocol-swap2-layerswap/provider";
 import {LAYERSWAP_DEPOSITORY} from "@anywalletkit/protocol-swap2-layerswap/config";
 import {COW_DEPLOYMENTS} from "@anywalletkit/protocol-swap2-cow";
@@ -87,7 +91,7 @@ export const DEFAULT_ON_PROVIDERS: readonly ProviderName[] = [
 ];
 
 /** Built only in Standard mode, through cp0x's proxy (default on there; D3, D30, D38), after the others. */
-export const STANDARD_ONLY_PROVIDERS: readonly ProviderName[] = ["fynd", "zeroex", "across"];
+export const STANDARD_ONLY_PROVIDERS: readonly ProviderName[] = ["fynd", "zeroex", "across", "oneinch"];
 
 /**
  * The API key 0x's and Across's modules are built with on this page (D38): a fixed, public placeholder — never a key.
@@ -187,6 +191,8 @@ export interface ProviderExtras {
   fynd?: ProxyOnlySlot;
   zeroex?: ProxyOnlySlot;
   across?: ProxyOnlySlot;
+  /** Standard's 1inch slot (D69: its API takes only a key, which cp0x's proxy adds). */
+  oneinch?: ProxyOnlySlot;
   /** Standard's KyberSwap slot (its keyed gateway through cp0x's proxy, D52). */
   kyberswap?: ProxyOnlySlot;
   /** Public and Custom: KyberSwap's keyless public API straight from this browser (never on a Standard page). */
@@ -204,6 +210,7 @@ export function buildProviders(
     zeroex: standardProxyOnly("zeroex"),
     across: standardProxyOnly("across"),
     kyberswap: standardProxyOnly("kyberswap"),
+    oneinch: standardProxyOnly("oneinch"),
     kyberswapDirect: pageConnection().mode !== "standard",
   },
 ): CrossChainProvider[] {
@@ -385,6 +392,19 @@ export function buildProviders(
         slot.live,
       ),
     );
+  }
+  if (on.oneinch && extras.oneinch) {
+    // 1inch Classic (D69): same-network swaps on Ethereum, Base, BNB Chain, Polygon and Robinhood Chain through the
+    // pinned Aggregation Router V6. The module's LOCAL provider runs here, so every check runs on this device: the
+    // calldata decoded strictly and held to the request (router, tokens, amount, receiver, minimum, no flags), an
+    // unoswap* route's pools proven on chain (CREATE2 of a pinned factory) over the page's RPCs, 1inch's own fee read
+    // and itemized, the swap simulated before anything is approved and again before signing; gas the account's own
+    // estimate; an exact approval of the input, revoked when unspent, whatever the Approvals settings (the router is
+    // also the Limit Order Protocol). Its `baseUrl` is cp0x's slot, which forwards /swap/v6.1/<chain>/{swap,quote} to
+    // api.1inch.com with cp0x's key in place of the placeholder. Asked only while the slot is live; never direct.
+    const slot = extras.oneinch;
+    const rpcUrls = Object.fromEntries(Object.keys(ONEINCH_CHAINS).flatMap((id) => (evm[Number(id)]?.length ? [[Number(id), [...evm[Number(id)]!]]] : [])));
+    out.push(whileLive(oneInchProvider({apiKey: PROXY_KEY_PLACEHOLDER, baseUrl: slot.base, rpcUrls}), slot.live));
   }
 
   return out;

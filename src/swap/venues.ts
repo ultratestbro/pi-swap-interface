@@ -44,6 +44,9 @@ export const VENUE_TRUST: Readonly<Record<string, VenueTrust>> = {
   // Layerswap's API quotes and creates the swap; its record is read back and held to the request, and the deposit (the
   // pinned Depository call rebuilt here, Solana's transaction read, TON's memo) checked before every signature (D64).
   layerswap: "provider-api",
+  // 1inch's API (through cp0x's proxy) routes and builds; the router call is decoded here and held to the request, an
+  // unoswap route's pools proven on chain, and the swap simulated before signing (D69).
+  oneinch: "provider-api",
 };
 
 /** A venue's badge level; an unknown venue counts as its own API. */

@@ -514,7 +514,7 @@ describe("Fynd: Standard only, through cp0x's proxy, while health keys it", () =
   const slot = (live: () => boolean) => ({base: FYND_BASE, live});
 
   it("is never built without Standard's slot: Public, Custom (even with keys), or a page without a cp0x API", () => {
-    expect(STANDARD_ONLY_PROVIDERS).toEqual(["fynd", "zeroex", "across"]);
+    expect(STANDARD_ONLY_PROVIDERS).toEqual(["fynd", "zeroex", "across", "oneinch"]);
     for (const extras of [{}, {keys: {lifi: "test-lifi", relay: "test-relay"}}, {fetchImpl: vi.fn() as unknown as typeof fetch}]) {
       expect(buildProviders(DEFAULT_RUNTIME_CONFIG, stores(true), extras).map((p) => p.name)).not.toContain("fynd");
     }

@@ -12,9 +12,10 @@ import {stargateRegistry} from "@anywalletkit/protocol-swap2-stargate/deployment
 import {COW_DEPLOYMENTS, COW_VAULT_RELAYER, deploymentOf} from "@anywalletkit/protocol-swap2-cow";
 import {KYBER_ROUTER_V2, kyberChain} from "@anywalletkit/protocol-swap2-kyberswap/router";
 import {LAYERSWAP_DEPOSITORY, LAYERSWAP_DEPOSITORY_CHAINS} from "@anywalletkit/protocol-swap2-layerswap/config";
+import {oneInchChain, oneInchRouter} from "@anywalletkit/protocol-swap2-1inch/router";
 import {chainByCaip2Web} from "../catalog";
 
-/** Mobile lib/swap/providers.ts PROVIDER_NAMES, plus Curve, 0x, Across, CoW, KyberSwap and Layerswap. */
+/** Mobile lib/swap/providers.ts PROVIDER_NAMES, plus Curve, 0x, Across, CoW, KyberSwap, Layerswap and 1inch. */
 export const PROVIDER_NAMES: Readonly<Record<string, string>> = {
   near_intents: "NEAR Intents",
   lifi: "LI.FI",
@@ -37,6 +38,7 @@ export const PROVIDER_NAMES: Readonly<Record<string, string>> = {
   cow: "CoW Protocol",
   kyberswap: "KyberSwap",
   layerswap: "Layerswap",
+  oneinch: "1inch",
 };
 
 /** A venue's display name; unknown names pass through. */
@@ -91,6 +93,9 @@ export const zeroExServes = (chain: string): boolean => !!zeroExChain(ZEROEX_CHA
 /** KyberSwap serves this EVM network (its package's KYBER_CHAINS: 18 networks, D52). */
 export const kyberServes = (chain: string): boolean => chain.startsWith("eip155:") && !!kyberChain(Number(chain.slice("eip155:".length)));
 
+/** 1inch serves this EVM network (its package's ONEINCH_CHAINS: Ethereum, BNB Chain, Polygon, Robinhood Chain, Base; D69). */
+export const oneInchServes = (chain: string): boolean => chain.startsWith("eip155:") && !!oneInchChain(Number(chain.slice("eip155:".length)));
+
 /**
  * Layerswap's Depository serves this EVM network (its package's LAYERSWAP_DEPOSITORY_CHAINS: 45 networks, D64) — the
  * only way an EVM source pays Layerswap here.
@@ -113,7 +118,9 @@ export const cowServes = (chain: string): boolean => chain.startsWith("eip155:")
  * MetaAggregationRouterV2 (D52) — named here from the package, never from the
  * API's answer. Layerswap: its dry quote is a price alone (the swap and its
  * Depository call exist only once a live quote created them), and a token
- * sale approves exactly the input to the pinned Depository (D64). Every other
+ * sale approves exactly the input to the pinned Depository (D64). 1inch: a dry
+ * quote carries no transaction (execution always quotes afresh), and a token sale approves exactly the input to the
+ * chain's pinned Aggregation Router V6 (D69). Every other
  * EVM venue names txRequest.approvalAddress in its dry quote.
  */
 export function orderSpender(provider: string, chain: string): string | null {
@@ -124,6 +131,7 @@ export function orderSpender(provider: string, chain: string): string | null {
   if (provider === "cow" && cowServes(chain)) return COW_VAULT_RELAYER;
   if (provider === "kyberswap" && kyberServes(chain)) return KYBER_ROUTER_V2;
   if (provider === "layerswap" && layerswapDepositoryServes(chain)) return LAYERSWAP_DEPOSITORY;
+  if (provider === "oneinch" && oneInchServes(chain)) return oneInchRouter(Number(chain.slice("eip155:".length))) ?? null;
   return null;
 }
 
@@ -161,7 +169,7 @@ export interface ScopeSide {
 export const LISTED_ONLY_VENUES: ReadonlySet<string> = new Set(["usdt0", "stargate", "cctp", "thorchain", "chainflip", "near_intents", "symbiosis", "omniston", "across", "layerswap"]);
 
 /** Venues that also swap within one network (their own supportsSameChain); the router asks no other venue then. */
-const SAME_CHAIN_VENUES: ReadonlySet<string> = new Set(["lifi", "uniswap", "curve", "wrap", "balancer", "fynd", "jupiter", "omniston", "zeroex", "cow", "kyberswap"]);
+const SAME_CHAIN_VENUES: ReadonlySet<string> = new Set(["lifi", "uniswap", "curve", "wrap", "balancer", "fynd", "jupiter", "omniston", "zeroex", "cow", "kyberswap", "oneinch"]);
 
 const isSymbol = (x: ScopeSide, ...names: string[]) => names.includes(x.symbol.toUpperCase());
 
@@ -293,6 +301,10 @@ function usualScope(provider: string, from: ScopeSide, to: ScopeSide): string {
       // Same network only, on its 3 chains (Ethereum, Arbitrum, Base).
       if (!sameNet) return "Same-network swaps only";
       return cowServes(from.caip2) ? "Doesn't cover this pair" : "Not on this network";
+    case "oneinch":
+      // Same network only, on its 5 chains (D69).
+      if (!sameNet) return "Same-network swaps only";
+      return oneInchServes(from.caip2) ? "Doesn't cover this pair" : "Not on this network";
     case "kyberswap":
       // Same network only, on its 18 chains; native ⇄ wrapped is the Wrap venue's.
       if (!sameNet) return "Same-network swaps only";

@@ -70,8 +70,8 @@ function defaultEvmRpc(): Record<number, string[]> {
 }
 
 /**
- * Every venue constructs by default, in ask order (Settings lists them so); fynd, zeroex and across are built only in
- * Standard mode (D3, D38).
+ * Every venue constructs by default, in ask order (Settings lists them so); fynd, zeroex, across and oneinch are built
+ * only in Standard mode (D3, D38, D69).
  * An operator's layer or a viewer's Settings can switch any of them off.
  */
 export const DEFAULT_PROVIDERS: Readonly<Record<ProviderName, boolean>> = {
@@ -98,6 +98,8 @@ export const DEFAULT_PROVIDERS: Readonly<Record<ProviderName, boolean>> = {
   fynd: true,
   zeroex: true,
   across: true,
+  // 1inch Classic (D69): Standard only, through cp0x's proxy with cp0x's key.
+  oneinch: true,
 };
 
 export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {

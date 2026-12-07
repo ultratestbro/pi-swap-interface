@@ -21,7 +21,8 @@
     "omniston": true,
     "fynd": true,
     "zeroex": true,
-    "across": true
+    "across": true,
+    "oneinch": true
   },
   "evmRpc": {
     "1": ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"],
