@@ -27,7 +27,7 @@ export const MAX_IMPACT_BPS = 500;
 export const MAX_LOSS_PCT = 5;
 
 /** Venues whose quote becomes a signed order (a floor a solver must meet), not a transaction that runs as simulated. */
-export const ORDER_VENUES: ReadonlySet<string> = new Set(["cow"]);
+export const ORDER_VENUES: ReadonlySet<string> = new Set(["cow", "oneinch_fusion", "uniswapx"]);
 /** An order venue's lead over the best other route from which its route is left out, in percent. */
 export const MAX_ORDER_LEAD_PCT = 1;
 

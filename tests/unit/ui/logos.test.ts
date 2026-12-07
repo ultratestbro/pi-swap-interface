@@ -47,8 +47,8 @@ describe("logo files", () => {
     expect(exists(WALLETCONNECT_LOGO)).toBe(true);
   });
 
-  it("covers the 22 venues and every catalog network but morph", () => {
-    expect(PROVIDER_LOGOS.size).toBe(22);
+  it("covers the 24 venues and every catalog network but morph", () => {
+    expect(PROVIDER_LOGOS.size).toBe(24);
     expect([...PROVIDER_LOGOS]).toEqual(expect.arrayContaining(["zeroex", "across"]));
     const missing = CHAINS.map((c) => c.slug).filter((slug) => !NETWORK_LOGOS.has(slug));
     expect(missing).toEqual(["morph"]);

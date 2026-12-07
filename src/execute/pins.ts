@@ -123,6 +123,10 @@ export const VENUE_RULES: Readonly<Record<string, VenueRule>> = {
   // 1inch Classic (D69): the chain's pinned Aggregation Router V6 — the call target and the one spender (an exact
   // approval of the input, spent by the swap itself), from its package (oneInchPins), never its API's word.
   oneinch: pinned(oneInchPins),
+  // 1inch Fusion (D70): a Limit Order Protocol order on the chain's pinned router (gate.ts fusionProblem).
+  oneinch_fusion: {kind: "fusion"},
+  // UniswapX (D70): a Permit2 witness order to a pinned reactor, approvals to Permit2 only (gate.ts uniswapXProblem).
+  uniswapx: {kind: "uniswapx"},
   near_intents: {kind: "deposit"},
 };
 
@@ -141,7 +145,8 @@ export const venueRule = (provider: string): VenueRule | undefined => VENUE_RULE
 export function pinnedVenueOf(caip2: string, address: string): string | null {
   const a = address.toLowerCase();
   for (const [venue, rule] of Object.entries(VENUE_RULES)) {
-    if (rule.kind === "deposit") continue;
+    // UniswapX's spender is canonical Permit2 and Fusion's the 1inch router: both named by 0x's and 1inch's rules.
+    if (rule.kind === "deposit" || rule.kind === "uniswapx" || rule.kind === "fusion") continue;
     // KyberSwap's router where it is the 2022 build (`generic`: swapGeneric and an owner-managed whitelist) could be
     // made to spend an allowance left on it by its owner's key: the swap never leaves one, so one that is there is not
     // "verified" — it is one to revoke.

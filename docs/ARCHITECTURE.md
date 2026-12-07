@@ -2262,6 +2262,40 @@ minimum (at 0.01%), so swap2-core revoked the approval it had just granted, and 
 - Tests: `tests/unit/swap/oneinch.test.ts` (the slot and placeholder key, no fee/referrer/permit, the fee itemized, a
   tampered router / receiver / minimum / flag refused before a price, scope, the gate's pins).
 
+**D70 — 1inch Fusion and UniswapX: gasless signed orders, Standard only, off by default (owner, 2026-12-07).** The
+other two pieces of the 2026-12-07 release (the owner: "да делай"). Both are an order the wallet signs and a third party
+fills, paying the gas; neither sells the native coin. **Off by default** (`oneinch_fusion`, `uniswapx` false) until the
+owner's funded run; a viewer switches them on in Settings.
+- **1inch Fusion** (`oneInchFusionProvider`, protocol-swap2-1inch 0.1.0) rides 1inch's slot (`/venue/oneinch`: quoter,
+  relayer, order status). The order and its extension are built here as 1inch's SDK builds them and held by the module
+  (`checkFusionOrder`: pinned settlement, receiver, minimum within the slippage, no extra call) before the quote is
+  shown; the order lives in this page's memory until it is registered, so the proxy stays stateless. Approval: exactly
+  the input to the chain's router (the Limit Order Protocol), which pulls it when a resolver fills. Its auction ends a
+  set margin under the quote (live ~0.5 %), so it quotes only under a max slippage at least that wide: the row reads
+  "Needs a max slippage of at least 0.50%" (refusals.ts). At 1 % its floor is the tightest of the list, so it ranks first.
+- **UniswapX** (`uniswapXProvider`, protocol-swap2-uniswapx 0.1.0) through its own slot (`/venue/uniswapx`, the Trading
+  API with cp0x's `UNISWAP_X_API_KEY`). One Permit2 witness signature; approval to canonical Permit2 (shared with the
+  account's open orders, restored — never 0 — on a failure). The Trading API quotes from about $300 of input. Its rows
+  and the review carry "Powered by Uniswap Labs" (API Terms §2.5).
+- **Gate** (gate.ts, rules `fusion` / `uniswapx` in pins.ts): `uniswapXProblem` reads the plan's order with swap2-core's
+  `readPermit2WitnessOrder` (Permit2 domain on this chain, exactly the reviewed token and input, a reactor the package
+  pins, this account) and the package's `checkUniswapXOrder` (pinned reactor and cosigner, one output of the reviewed
+  token to the reviewed recipient at or above the reviewed minimum, deadline ≤ 10 min); the armed write is matched by
+  `samePermit2WitnessOrder`. `fusionProblem` holds the Limit Order Protocol order: the router's domain ("1inch
+  Aggregation Router" v6, pinned router), the protocol's Order type, this account as maker, exactly the reviewed token
+  and input, the reviewed token (the wrapped coin for a native payout) at or above the minimum, receiver the recipient
+  or a pinned settlement (a native payout must go through it: it unwraps), no Permit2 or allowed sender, expiry ≤ 16
+  min. The extension is not part of the signed payload: the module's own check holds it. Each order kind is refused
+  from any other venue.
+- The page's provider wrapper (`delegate`) now passes swap2-core 0.20's `verifyPermit2Order` and
+  `permit2OrderSpenders`: without them the engine refuses every UniswapX order.
+- Activity: "Waiting for a resolver" / "Waiting for a filler"; an unfilled order is "Not filled" and says the
+  approval stays (revoke it under Approvals). No cancel button: Fusion has none, a UniswapX order expires in minutes.
+- Tests: `tests/unit/execute/orderGate.test.ts` (orders built by the SDK's own `uniswapXTypedData` / `fusionTypedData`,
+  one field changed at a time refused, only the plan's order signed), `tests/unit/swap/orders.test.ts`.
+- Live (local cp0x-api with the keys, 500 USDC → WETH on Base): UniswapX 0.3426 WETH with its attribution; Fusion
+  refused at the auto 0.1 % with the slippage line, quoted at 1 % (0.3417, min 0.3383). No order was signed.
+
 ## 5. Conventions
 
 - **TypeScript**: strict, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` (use `import type`). Named exports

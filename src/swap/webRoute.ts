@@ -34,7 +34,7 @@ import {venueTrust} from "./venues";
  * a deposit address, so a QR payer reads "Needs a wallet that signs" instead
  * of a dead end.
  */
-const SIGNED_ONLY: ReadonlySet<string> = new Set(["chainflip", "omniston", "symbiosis", "lifi", "usdt0", "stargate", "zeroex", "cow", "kyberswap", "layerswap", "oneinch"]);
+const SIGNED_ONLY: ReadonlySet<string> = new Set(["chainflip", "omniston", "symbiosis", "lifi", "usdt0", "stargate", "zeroex", "cow", "kyberswap", "layerswap", "oneinch", "oneinch_fusion", "uniswapx"]);
 
 /**
  * A venue whose payment from some networks is a transfer to its own address carrying the swap's memo, which its dry

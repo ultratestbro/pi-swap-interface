@@ -50,6 +50,8 @@ import {cowProvider} from "@anywalletkit/protocol-swap2-cow/provider";
 import {kyberswapProvider} from "@anywalletkit/protocol-swap2-kyberswap/provider";
 import {oneInchProvider} from "@anywalletkit/protocol-swap2-1inch/provider";
 import {ONEINCH_CHAINS} from "@anywalletkit/protocol-swap2-1inch/router";
+import {oneInchFusionProvider} from "@anywalletkit/protocol-swap2-1inch/fusion-provider";
+import {uniswapXProvider} from "@anywalletkit/protocol-swap2-uniswapx/provider";
 import {layerswapProvider} from "@anywalletkit/protocol-swap2-layerswap/provider";
 import {LAYERSWAP_DEPOSITORY} from "@anywalletkit/protocol-swap2-layerswap/config";
 import {COW_DEPLOYMENTS} from "@anywalletkit/protocol-swap2-cow";
@@ -91,7 +93,7 @@ export const DEFAULT_ON_PROVIDERS: readonly ProviderName[] = [
 ];
 
 /** Built only in Standard mode, through cp0x's proxy (default on there; D3, D30, D38), after the others. */
-export const STANDARD_ONLY_PROVIDERS: readonly ProviderName[] = ["fynd", "zeroex", "across", "oneinch"];
+export const STANDARD_ONLY_PROVIDERS: readonly ProviderName[] = ["fynd", "zeroex", "across", "oneinch", "oneinch_fusion", "uniswapx"];
 
 /**
  * The API key 0x's and Across's modules are built with on this page (D38): a fixed, public placeholder — never a key.
@@ -193,6 +195,8 @@ export interface ProviderExtras {
   across?: ProxyOnlySlot;
   /** Standard's 1inch slot (D69: its API takes only a key, which cp0x's proxy adds). */
   oneinch?: ProxyOnlySlot;
+  /** Standard's UniswapX slot (D70: the Uniswap Trading API takes only a key, which cp0x's proxy adds). */
+  uniswapx?: ProxyOnlySlot;
   /** Standard's KyberSwap slot (its keyed gateway through cp0x's proxy, D52). */
   kyberswap?: ProxyOnlySlot;
   /** Public and Custom: KyberSwap's keyless public API straight from this browser (never on a Standard page). */
@@ -211,6 +215,7 @@ export function buildProviders(
     across: standardProxyOnly("across"),
     kyberswap: standardProxyOnly("kyberswap"),
     oneinch: standardProxyOnly("oneinch"),
+    uniswapx: standardProxyOnly("uniswapx"),
     kyberswapDirect: pageConnection().mode !== "standard",
   },
 ): CrossChainProvider[] {
@@ -405,6 +410,24 @@ export function buildProviders(
     const slot = extras.oneinch;
     const rpcUrls = Object.fromEntries(Object.keys(ONEINCH_CHAINS).flatMap((id) => (evm[Number(id)]?.length ? [[Number(id), [...evm[Number(id)]!]]] : [])));
     out.push(whileLive(oneInchProvider({apiKey: PROXY_KEY_PLACEHOLDER, baseUrl: slot.base, rpcUrls}), slot.live));
+  }
+  if (on.oneinch_fusion && extras.oneinch) {
+    // 1inch Fusion (D70): a gasless Dutch-auction order on the same five chains, through the same cp0x slot (its
+    // quoter, relayer and order status). The order and its extension are built HERE as 1inch's SDK builds them and held
+    // by the module to the request (pinned settlement, receiver, minimum within the slippage, no extra call) before the
+    // quote is shown; the gate holds the signed payload again (gate.ts fusionProblem). The order lives in this page's
+    // memory from the quote to its registration, so the proxy stays stateless. Token sales only.
+    const slot = extras.oneinch;
+    out.push(whileLive(oneInchFusionProvider({enabled: true, apiKey: PROXY_KEY_PLACEHOLDER, baseUrl: slot.base}), slot.live));
+  }
+  if (on.uniswapx && extras.uniswapx) {
+    // UniswapX (D70): a gasless order filled by UniswapX fillers on Ethereum, Base, Arbitrum, BNB Chain and Robinhood
+    // Chain, quoted through cp0x's slot (the Trading API with cp0x's key). One Permit2 witness signature: the module
+    // decodes the API's order, checks it against the request (pinned reactor and cosigner, this account as swapper,
+    // exactly the input, one output to the recipient at or above the minimum) and the engine and the gate read it back
+    // before signing (gate.ts uniswapXProblem). Token sales only; the Trading API quotes from about $300 of input.
+    const slot = extras.uniswapx;
+    out.push(whileLive(uniswapXProvider({enabled: true, apiKey: PROXY_KEY_PLACEHOLDER, baseUrl: slot.base}), slot.live));
   }
 
   return out;

@@ -18,6 +18,9 @@
  *      message, all of it), and the swap call carrying exactly the signature
  *      the wallet returned for it (`data ++ uint256(len) ++ sig`) — nothing
  *      else typed is signed, and the call matches no other appended bytes.
+ *   6. A UniswapX order (D70) arms exactly its Permit2 witness order: the same permit and order as the plan's, read
+ *      back by the SDK's Permit2 reader (this owner, the source token, exactly the input, a pinned reactor). A 1inch
+ *      Fusion order (D70) arms its Limit Order Protocol order, the whole typed payload as the plan's.
  *   5. A CoW order (GPv2, D48) arms its EIP-2612 permit when the plan has one (this owner, the source token, the
  *      vault relayer, exactly the plan's allowance, the order's own expiry) and the order itself: every field as
  *      the plan's order, re-held to the review by the SDK's own GPv2 reader — its `appData` may change only after
@@ -29,7 +32,12 @@ import {decodeFunctionData, encodeFunctionData, erc20Abi} from "viem";
 import type {Swap2ExecutionPlan} from "@anywalletkit/protocol-swap2-core/swap2/base";
 import type {RemotePins} from "@anywalletkit/protocol-swap2-core/types";
 import {PERMIT2_ADDRESS, PERMIT2_TRANSFER_TYPES, appendPermit2Signature} from "@anywalletkit/protocol-swap2-core/util";
-import {GPV2_ORDER_FIELDS, GPV2_VAULT_RELAYER, assertGpv2Order, assertGpv2Permit, isGpv2Order} from "@anywalletkit/protocol-swap2-core";
+import {GPV2_ORDER_FIELDS, GPV2_VAULT_RELAYER, assertGpv2Order, assertGpv2Permit, isGpv2Order, readPermit2WitnessOrder, samePermit2WitnessOrder} from "@anywalletkit/protocol-swap2-core";
+import {FUSION_DOMAIN_NAME, FUSION_DOMAIN_VERSION, FUSION_ORDER_TYPES, MAKER_TRAITS} from "@anywalletkit/protocol-swap2-1inch/fusion";
+import {FUSION_SETTLEMENTS} from "@anywalletkit/protocol-swap2-1inch/fusion-provider";
+import {ONEINCH_CHAINS} from "@anywalletkit/protocol-swap2-1inch/router";
+import {checkUniswapXOrder, uniswapXOrderFromTypedData} from "@anywalletkit/protocol-swap2-uniswapx/orders";
+import {UNISWAPX_COSIGNERS, UNISWAPX_REACTORS, uniswapXPermit2OrderSpenders} from "@anywalletkit/protocol-swap2-uniswapx/provider";
 import {COW_DEPLOYMENTS, decodeEthFlowCall, deploymentOf} from "@anywalletkit/protocol-swap2-cow";
 import type {ChainFamily} from "../contracts/domain";
 import type {ReviewedSwap} from "../contracts/execution";
@@ -61,7 +69,11 @@ export type ArmedWrite =
    * the rest); `fields`: the plan's order, every field but `appData`, as stable JSON; `appData`: the plan's — another
    * one matches only once this arm's permit was signed.
    */
-  | {kind: "gpv2Order"; expect: Gpv2Expect; fields: string; appData: string};
+  | {kind: "gpv2Order"; expect: Gpv2Expect; fields: string; appData: string}
+  /** signTypedData: a UniswapX Permit2 witness order (D70), matched by the SDK's reader to the plan's: same permit, same order. */
+  | {kind: "permit2Order"; typedData: string; expect: {chainId: number; token: string; amount: bigint; spender: string; self: string}}
+  /** signTypedData: a 1inch Fusion order (D70); the whole payload (domain, types, primaryType, message) as stable JSON. */
+  | {kind: "fusionOrder"; typedData: string};
 
 /** assertGpv2Order's expectation without its clock (the gate reads the time when the wallet is asked). */
 export interface Gpv2Expect {
@@ -207,6 +219,19 @@ export function matches(w: ArmedWrite, method: string, raw: unknown, permitSigna
       } catch {
         return false;
       }
+    case "permit2Order": {
+      if (method !== "signTypedData" || r.primaryType !== "PermitWitnessTransferFrom") return false;
+      try {
+        const nowMs = Date.now();
+        const a = readPermit2WitnessOrder(stableJson(raw), {...w.expect, nowMs});
+        const b = readPermit2WitnessOrder(w.typedData, {...w.expect, nowMs});
+        return samePermit2WitnessOrder(a, b);
+      } catch {
+        return false;
+      }
+    }
+    case "fusionOrder":
+      return method === "signTypedData" && stableJson(raw) === w.typedData;
     case "gpv2Order": {
       if (method !== "signTypedData" || r.primaryType !== "Order") return false;
       let order: {appData: string; message: Record<string, unknown>};
@@ -263,7 +288,10 @@ export function planWrites(
   // what this execution granted, never raise it (D48).
   // With allowanceReuse "sufficient" (D55, `restore`) a failed swap puts a smaller allowance the account already had back
   // where it was (approve(spender, previous)) rather than at 0: likewise only ever below what this execution granted.
-  const lower = opts.restore === true || (plan.source.kind === "typed-order" && isGpv2Order(plan.source.typedData));
+  // A UniswapX order's Permit2 allowance is shared like a CoW order's (swap2-core 0.20.0): put back where it was (D70).
+  const lower =
+    opts.restore === true ||
+    (plan.source.kind === "typed-order" && (isGpv2Order(plan.source.typedData) || orderKindOf(plan.source.typedData) === "permit2"));
   const revokes = plan.approvals.map((a) => ({token: a.token, spender: a.spender, ...(lower ? {lower: true as const} : {})}));
   const s = plan.source;
   const ton = plan.fromChain.startsWith("ton:");
@@ -306,6 +334,15 @@ export function planWrites(
     case "typed-order": {
       if (isGpv2Order(s.typedData)) {
         writes.push(...gpv2Writes(plan, s.typedData, reviewed));
+        break;
+      }
+      const order = orderKindOf(s.typedData);
+      if (order === "permit2") {
+        writes.push(permit2OrderWrite(plan, s.typedData, reviewed));
+        break;
+      }
+      if (order === "fusion") {
+        writes.push({kind: "fusionOrder", typedData: stableJson(JSON.parse(s.typedData))});
         break;
       }
       let td: {message?: unknown};
@@ -430,7 +467,14 @@ export function checkPlan(plan: Swap2ExecutionPlan, r: ReviewedSwap): string | n
  * - `gpv2`: CoW Protocol (D48) — a signed GPv2 order for a token sale, an eth-flow `createOrder` for a native one
  *   (gpv2Problem), the canonical vault relayer as the only spender, by approval or by EIP-2612 permit.
  */
-export type VenueRule = {kind: "pins"; pins: Pick<RemotePins, "callTargets" | "spenders">; permit2?: {maxSeconds: number}} | {kind: "deposit"} | {kind: "gpv2"};
+export type VenueRule =
+  | {kind: "pins"; pins: Pick<RemotePins, "callTargets" | "spenders">; permit2?: {maxSeconds: number}}
+  | {kind: "deposit"}
+  | {kind: "gpv2"}
+  /** UniswapX (D70): a Permit2 witness order to a pinned reactor; approvals to Permit2 only. */
+  | {kind: "uniswapx"}
+  /** 1inch Fusion (D70): a Limit Order Protocol order on the chain's pinned router; approvals to that router only. */
+  | {kind: "fusion"};
 
 const plainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const exactKeys = (o: Record<string, unknown>, keys: readonly string[]): boolean => {
@@ -544,6 +588,12 @@ export function checkPlanBrowser(plan: Swap2ExecutionPlan, r: ReviewedSwap, venu
   // A CoW venue is held to its own rule on every network, and only it signs a GPv2 order.
   if (venue?.kind === "gpv2") return gpv2Problem(plan, r);
   if (plan.source.kind === "typed-order" && isGpv2Order(plan.source.typedData)) return `a CoW order from a venue that isn't CoW (${plan.provider})`;
+  if (venue?.kind === "uniswapx") return uniswapXProblem(plan, r);
+  if (venue?.kind === "fusion") return fusionProblem(plan, r);
+  if (plan.source.kind === "typed-order" && orderKindOf(plan.source.typedData) === "permit2")
+    return `a UniswapX order from a venue that isn't UniswapX (${plan.provider})`;
+  if (plan.source.kind === "typed-order" && orderKindOf(plan.source.typedData) === "fusion")
+    return `a 1inch order from a venue that isn't 1inch Fusion (${plan.provider})`;
   const ns = plan.fromChain.split(":")[0];
   const s = plan.source;
   if (s.kind === "serialized" && ns !== "solana") return "a provider-built transaction on a network that doesn't take one";
@@ -680,6 +730,150 @@ export function gpv2Problem(plan: Swap2ExecutionPlan, r: ReviewedSwap, nowMs = D
   if (!same(o.receiver, r.recipient)) return "an order that pays someone else";
   if (decimalUint(o.buyAmount) === null || BigInt(o.buyAmount) < r.minOut) return "an order below the minimum you reviewed";
   if (o.validTo <= now || o.validTo > now + GPV2_MAX_LIFETIME_S) return "an order that stays open too long";
+  return null;
+}
+
+/** How far a UniswapX order's deadline may be (D70): the module's own MAX_LIFETIME_S. */
+export const UNISWAPX_MAX_LIFETIME_S = 600;
+/** How far a Fusion order's expiry may be (D70): its auction (at most 15 min, the module's bound) and a minute after. */
+export const FUSION_MAX_LIFETIME_S = 16 * 60;
+
+/** A typed order's kind by its payload: a Permit2 witness order (UniswapX), a Limit Order Protocol order (1inch), or other. */
+export function orderKindOf(typedData: string): "permit2" | "fusion" | "other" {
+  try {
+    const td = JSON.parse(typedData) as {primaryType?: unknown; domain?: {name?: unknown}};
+    if (td.primaryType === "PermitWitnessTransferFrom") return "permit2";
+    if (td.primaryType === "Order" && td.domain?.name === FUSION_DOMAIN_NAME) return "fusion";
+  } catch {
+    /* other */
+  }
+  return "other";
+}
+
+/** The Permit2 spender a witness order names (the reactor), or "". */
+function witnessSpender(typedData: string): string {
+  try {
+    const m = (JSON.parse(typedData) as {message?: {spender?: unknown}}).message;
+    return typeof m?.spender === "string" ? m.spender : "";
+  } catch {
+    return "";
+  }
+}
+
+function permit2OrderWrite(plan: Swap2ExecutionPlan, typedData: string, r: Pick<ReviewedSwap, "fromContract" | "refundAddress"> | undefined): ArmedWrite {
+  const chainId = evmChainId(plan.fromChain);
+  if (!r?.fromContract || chainId === null) throw new SwapReviewMismatch("an order signature for a swap this page can't hold it to");
+  return {
+    kind: "permit2Order",
+    typedData,
+    expect: {chainId, token: r.fromContract, amount: plan.sourceAmount, spender: witnessSpender(typedData), self: r.refundAddress},
+  };
+}
+
+/**
+ * A UniswapX plan beyond checkPlan (D70), or null: on a chain the app's UniswapX package pins a reactor, a token sale
+ * on one network, approved to canonical Permit2 only (any amount: other open orders share it, as the SDK asks), and
+ * signed as one Permit2 witness order that the SDK's own readers hold to the review — Permit2's domain on this chain,
+ * exactly the reviewed token and input, a reactor the package pins as spender, this account as swapper, the pinned
+ * cosigner, one output of the reviewed token to the reviewed recipient whose floor is at least the reviewed minimum,
+ * and a deadline at most UNISWAPX_MAX_LIFETIME_S away.
+ */
+export function uniswapXProblem(plan: Swap2ExecutionPlan, r: ReviewedSwap, nowMs = Date.now()): string | null {
+  const id = evmChainId(plan.fromChain);
+  const reactors = id === null ? undefined : UNISWAPX_REACTORS[id];
+  if (id === null || !reactors) return "a UniswapX order on a network the app doesn't take one on";
+  if (plan.destChain !== plan.fromChain || r.destChain !== r.fromChain) return "a UniswapX order to another network";
+  for (const a of plan.approvals) {
+    if (a.chainId !== undefined && a.chainId !== id) return "an approval on another network";
+    if (!same(a.spender, PERMIT2_ADDRESS)) return "an approval for a contract the app doesn't trust";
+  }
+  const s = plan.source;
+  if (s.kind !== "typed-order") return "a payment UniswapX never makes";
+  if (!r.fromContract) return "an order signature on a native-coin sale";
+  if (orderKindOf(s.typedData) !== "permit2") return "an order signature of another kind than a UniswapX order";
+  const spender = witnessSpender(s.typedData);
+  if (!uniswapXPermit2OrderSpenders(plan.fromChain).some((x) => same(x, spender))) return "an order for a contract the app doesn't trust";
+  try {
+    readPermit2WitnessOrder(s.typedData, {chainId: id, token: r.fromContract, amount: r.amountIn, spender, self: r.refundAddress, nowMs});
+    const order = uniswapXOrderFromTypedData(s.typedData, id);
+    const reactor = reactors[order.type];
+    const cosigner = UNISWAPX_COSIGNERS[id];
+    if (!reactor || !cosigner) return "a UniswapX order of a kind the app doesn't take on this network";
+    checkUniswapXOrder(order, {
+      chainId: id,
+      reactor,
+      cosigner,
+      swapper: r.refundAddress,
+      tokenIn: r.fromContract,
+      amountIn: r.amountIn,
+      tokenOut: r.destToken,
+      recipient: r.recipient,
+      minAmountOut: r.minOut,
+      now: Math.floor(nowMs / 1000),
+      maxLifetime: UNISWAPX_MAX_LIFETIME_S,
+    });
+  } catch (e) {
+    return `the order is not the reviewed swap (${e instanceof Error ? e.message : "unreadable"})`;
+  }
+  return null;
+}
+
+const ZERO = "0x0000000000000000000000000000000000000000";
+
+/**
+ * A 1inch Fusion plan beyond checkPlan (D70), or null: a token sale on one network, approved to the chain's pinned
+ * router only, signed as one Limit Order Protocol order on that router's domain ("1inch Aggregation Router" v6) with
+ * the protocol's own Order type — this account as maker, exactly the reviewed token and input, the reviewed token as
+ * taker asset (the chain's wrapped coin for a native payout), at least the reviewed minimum, an expiry at most
+ * FUSION_MAX_LIFETIME_S away, no Permit2 and no allowed sender. Its receiver is the reviewed recipient, or (when the
+ * extension names a custom receiver or unwraps) one of the chain's pinned settlement contracts: the extension itself
+ * is not part of the signed payload, so the module's own checkFusionOrder, run before the quote was shown, holds it.
+ */
+export function fusionProblem(plan: Swap2ExecutionPlan, r: ReviewedSwap, nowMs = Date.now()): string | null {
+  const id = evmChainId(plan.fromChain);
+  const chain = id === null ? undefined : ONEINCH_CHAINS[id];
+  const settlements = id === null ? undefined : FUSION_SETTLEMENTS[id];
+  if (id === null || !chain || !settlements?.length) return "a 1inch order on a network the app doesn't take one on";
+  if (plan.destChain !== plan.fromChain || r.destChain !== r.fromChain) return "a 1inch order to another network";
+  for (const a of plan.approvals) {
+    if (a.chainId !== undefined && a.chainId !== id) return "an approval on another network";
+    if (!same(a.spender, chain.router)) return "an approval for a contract the app doesn't trust";
+  }
+  const s = plan.source;
+  if (s.kind !== "typed-order") return "a payment 1inch Fusion never makes";
+  if (!r.fromContract) return "an order signature on a native-coin sale";
+  let td: Record<string, unknown>;
+  try {
+    td = JSON.parse(s.typedData) as Record<string, unknown>;
+  } catch {
+    return "the order to sign is malformed";
+  }
+  if (!plainObject(td) || !exactKeys(td, ["domain", "types", "primaryType", "message"])) return "the order to sign is malformed";
+  const {domain, types, primaryType, message} = td;
+  if (!plainObject(domain) || !exactKeys(domain, ["name", "version", "chainId", "verifyingContract"])) return "the order's domain is malformed";
+  if (domain.name !== FUSION_DOMAIN_NAME || domain.version !== FUSION_DOMAIN_VERSION || domain.chainId !== id || !same(str(domain.verifyingContract), chain.router))
+    return "an order for a contract the app doesn't trust";
+  if (primaryType !== "Order" || !plainObject(types) || stableJson(types) !== stableJson(FUSION_ORDER_TYPES)) return "an order signature of another kind than a 1inch order";
+  if (!plainObject(message) || !exactKeys(message, FUSION_ORDER_TYPES.Order.map((f) => f.name))) return "the order is malformed";
+  const u = (k: string) => decimalUint(message[k]);
+  const making = u("makingAmount"), taking = u("takingAmount"), traits = u("makerTraits"), salt = u("salt");
+  if (making === null || taking === null || traits === null || salt === null) return "the order is malformed";
+  if (!same(str(message.maker), r.refundAddress)) return "an order from another account";
+  if (!same(str(message.makerAsset), r.fromContract) || making !== r.amountIn) return "the order doesn't sell exactly the reviewed amount";
+  const nativeOut = same(r.destToken, ZERO);
+  if (!same(str(message.takerAsset), nativeOut ? chain.wrappedNative : r.destToken)) return "an order for another token";
+  if (taking < r.minOut) return "an order below the minimum you reviewed";
+  const receiver = str(message.receiver) ?? "";
+  const toRecipient = same(receiver, r.recipient) || (same(receiver, ZERO) && same(r.recipient, r.refundAddress));
+  if (!toRecipient && !settlements.some((x) => same(x, receiver))) return "an order that pays someone else";
+  if (nativeOut && toRecipient) return "a native payout that isn't unwrapped by the settlement";
+  const bit = (n: bigint) => (traits >> n) & 1n;
+  if (bit(MAKER_TRAITS.usePermit2) || bit(MAKER_TRAITS.needCheckEpochManager)) return "an order with an option the app doesn't take";
+  const field = (f: {from: bigint; bits: bigint}) => (traits >> f.from) & ((1n << f.bits) - 1n);
+  if (field(MAKER_TRAITS.allowedSender) !== 0n) return "an order with an option the app doesn't take";
+  const expiry = Number(field(MAKER_TRAITS.expiration));
+  const now = Math.floor(nowMs / 1000);
+  if (!expiry || expiry <= now || expiry > now + FUSION_MAX_LIFETIME_S) return "an order that stays open too long";
   return null;
 }
 

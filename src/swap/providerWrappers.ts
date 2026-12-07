@@ -36,6 +36,10 @@ export function delegate(p: CrossChainProvider, overrides: Partial<Omit<CrossCha
     preflightDeposit: p.preflightDeposit?.bind(p),
     notifyDeposit: p.notifyDeposit?.bind(p),
     registerSignedOrder: p.registerSignedOrder?.bind(p),
+    // swap2-core 0.20.0 (D70): the engine signs a Permit2 witness order (UniswapX) only for a provider that has both;
+    // a copy without them would refuse every UniswapX order before its approval.
+    verifyPermit2Order: p.verifyPermit2Order?.bind(p),
+    permit2OrderSpenders: p.permit2OrderSpenders?.bind(p),
     // core 0.17: a CoW order's permit and cancel steps (D48). The engine signs a permit only when `applyPermit` is
     // there; a copy without it would always send an approval transaction instead.
     applyPermit: p.applyPermit?.bind(p),

@@ -7,6 +7,9 @@
 import type {ExecStage, NewRecordInput, RecordSide, StatusView, SwapRecord, SwapStatus, SwapStep} from "../contracts/activity";
 import type {Token} from "../contracts/domain";
 
+/** Venues whose token sale is a signed order (CoW D48, 1inch Fusion and UniswapX D70). */
+const ORDER_PROVIDERS: ReadonlySet<string> = new Set(["cow", "oneinch_fusion", "uniswapx"]);
+
 const FINAL = new Set<SwapStatus>(["not-sent", "completed", "failed", "refunded", "cancelled", "expired", "partial"]);
 
 /** No more status will come: the tracker stops polling it. */
@@ -72,6 +75,13 @@ export function statusView(
         return r.sourceHash
           ? {label: "Sent — not tracked", tone: "warn", detail: r.error ?? UNTRACKED_SENT_TEXT}
           : {label: "Check your wallet", tone: "warn", detail: r.error ?? UNTRACKED_MAYBE_TEXT};
+      // A 1inch Fusion or UniswapX order (D70): a short auction that a resolver / filler fills or that expires.
+      if ((r.provider === "oneinch_fusion" || r.provider === "uniswapx") && !r.maybeSent)
+        return {
+          label: r.provider === "uniswapx" ? "Waiting for a filler" : "Waiting for a resolver",
+          tone: "progress",
+          detail: `${r.provider === "uniswapx" ? "UniswapX fillers" : "1inch resolvers"} are filling your order for ${r.toSymbol} in a short auction (a few minutes); they pay the gas. You can close this tab — tracking picks up when you come back.`,
+        };
       // A CoW order (D48): it rests at the orderbook until a solver settles it or it expires.
       if (r.provider === "cow" && !r.maybeSent)
         return {
@@ -130,6 +140,13 @@ export function statusView(
             : "Only part of the swap was delivered; the rest was refunded.",
       };
     case "expired":
+      // An unfilled order leaves the approval it was given in place (Fusion: the router; UniswapX: Permit2), D70.
+      if (r.provider === "oneinch_fusion" || r.provider === "uniswapx")
+        return {
+          label: "Not filled",
+          tone: "bad",
+          detail: `No ${r.provider === "uniswapx" ? "filler" : "resolver"} filled the order before it expired — nothing was swapped, and your tokens never left your wallet. The approval you gave stays; revoke it under Approvals if you won't trade again.`,
+        };
       if (r.provider === "cow")
         return {
           label: "Not filled",
@@ -141,7 +158,7 @@ export function statusView(
       return {label: "Expired", tone: "bad", detail: "The route expired before the deposit was seen."};
     case "cancelled":
       if (r.error === SOURCE_CANCELLED_TEXT) return {label: "Cancelled", tone: "bad", detail: r.error};
-      return {label: "Cancelled", tone: "bad", detail: r.provider === "cow" ? "The order was cancelled — nothing was swapped." : "The provider cancelled the swap."};
+      return {label: "Cancelled", tone: "bad", detail: ORDER_PROVIDERS.has(r.provider ?? "") ? "The order was cancelled — nothing was swapped." : "The provider cancelled the swap."};
     case "failed":
       if (r.error === SOURCE_REVERTED_TEXT) return {label: "Failed", tone: "bad", detail: r.error};
       return {label: "Failed", tone: "bad", detail: "The swap failed. If funds left your wallet, the provider refunds them."};

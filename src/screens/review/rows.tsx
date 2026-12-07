@@ -159,9 +159,9 @@ export function reviewRows({
                 ? "Already approved"
                 : route.gasless?.permit
                   ? `Signed permit, ${amountText(req.amountIn, from.decimals, from.symbol)}`
-                  : ORDER_VENUES.has(route.provider)
-                    ? // A CoW allowance also covers the wallet's other open CoW orders of this token (D48).
-                      `${amountText(req.amountIn, from.decimals, from.symbol)} + your open CoW orders`
+                  : route.provider === "cow" || route.provider === "uniswapx"
+                    ? // A CoW or Permit2 allowance also covers the wallet's other open orders of this token (D48, D70).
+                      `${amountText(req.amountIn, from.decimals, from.symbol)} + your open ${route.provider === "cow" ? "CoW" : "UniswapX"} orders`
                     : `Exact ${amountText(req.amountIn, from.decimals, from.symbol)}`
               : "Not needed",
             // 0x (D38): the allowance goes to Permit2 only, and a one-time signature for exactly this amount spends it.
@@ -172,7 +172,11 @@ export function reviewRows({
                       ? `${approved >= 1n << 255n ? `your unlimited ${from.symbol} approval` : `your approval of ${amountText(approved, from.decimals, from.symbol)}`} covers it — spender ${shortAddress(route.approvalSpender, 8, 6)}`
                       : PERMIT2_VENUES.has(route.provider)
                         ? `Permit2 ${shortAddress(route.approvalSpender, 8, 6)} + a one-time signature`
-                        : ORDER_VENUES.has(route.provider)
+                        : route.provider === "uniswapx"
+                          ? `Permit2 ${shortAddress(route.approvalSpender, 8, 6)}, then one order signature`
+                          : route.provider === "oneinch_fusion"
+                            ? `1inch router ${shortAddress(route.approvalSpender, 8, 6)} — spent only when the order fills`
+                            : ORDER_VENUES.has(route.provider)
                           ? route.gasless?.permit
                             ? `CoW vault relayer ${shortAddress(route.approvalSpender, 8, 6)}, no transaction`
                             : `CoW vault relayer ${shortAddress(route.approvalSpender, 8, 6)} — or a gas-free permit`

@@ -43,6 +43,8 @@ export const PROVIDER_LOGOS: ReadonlySet<string> = new Set([
   "kyberswap",
   "layerswap",
   "oneinch",
+  "oneinch_fusion",
+  "uniswapx",
 ]);
 
 /** Catalog slugs with a network SVG: all 37 networks but `morph` (a monogram on mobile too). */

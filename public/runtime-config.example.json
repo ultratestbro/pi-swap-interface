@@ -22,7 +22,9 @@
     "fynd": true,
     "zeroex": true,
     "across": true,
-    "oneinch": true
+    "oneinch": true,
+    "oneinch_fusion": false,
+    "uniswapx": false
   },
   "evmRpc": {
     "1": ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"],

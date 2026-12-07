@@ -142,6 +142,10 @@ export const PREVIEW_VENUES: ReadonlySet<string> = new Set([
   // Its dry quote is GET /swap for a sender and a recipient (protocol-swap2-1inch 0.1.0 getQuote: a blank destination
   // is refused, the sender falls back to it); disableEstimate=true, so the sample holds nothing and signs nothing (D69).
   "oneinch",
+  // Fusion's quote/receive takes a walletAddress (its maker), UniswapX's /quote a swapper: each falls back to the
+  // destination, so the sample stands in; neither builds or signs on a dry quote (D70).
+  "oneinch_fusion",
+  "uniswapx",
 ]);
 
 /**
@@ -152,10 +156,10 @@ export const PREVIEW_VENUES: ReadonlySet<string> = new Set([
  * and D29's bucket paces each tab. Such a call never falls back to a keyless one beyond the routing's one retry after
  * a failure at the proxy, once per page (config keyedOnly); a proxy-only venue never falls back at all.
  */
-export const KEYED_PREVIEW_VENUES: ReadonlySet<string> = new Set(["lifi", "fynd", "zeroex", "across", "oneinch"]);
+export const KEYED_PREVIEW_VENUES: ReadonlySet<string> = new Set(["lifi", "fynd", "zeroex", "across", "oneinch", "oneinch_fusion", "uniswapx"]);
 
 /** Venues whose dry quote needs a destination it doesn't fill: a blank one gets the destination family's sample. */
-export const FILLS_DESTINATION: ReadonlySet<string> = new Set(["uniswap", "curve", "balancer", "thorchain", "chainflip", "near_intents", "fynd", "oneinch"]);
+export const FILLS_DESTINATION: ReadonlySet<string> = new Set(["uniswap", "curve", "balancer", "thorchain", "chainflip", "near_intents", "fynd", "oneinch", "oneinch_fusion", "uniswapx"]);
 
 /**
  * Venues whose dry quote fills a blank destination with its own placeholder of the SOURCE family (LI.FI: the sender's,

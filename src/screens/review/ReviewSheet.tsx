@@ -34,6 +34,7 @@ import {DepositPanel} from "./DepositPanel";
 import {paysToOwn, reviewRows} from "./rows";
 import {useApprovalInPlace} from "./approvalInPlace";
 import s from "./Review.module.css";
+import {UNISWAP_ATTRIBUTION} from "../routelist/RouteRow";
 
 /**
  * The route a phase acts on is held in it, so the screen doesn't change under the user while the wallet is asked.
@@ -60,11 +61,15 @@ export function walletSteps(route: Pick<WebRoute, "provider" | "approvalSpender"
   if (!route?.approvalSpender) return "";
   if (PERMIT2_VENUES.has(route.provider)) return `, then to sign a one-time Permit2 transfer of exactly ${amount}, then to approve Permit2 for it unless it already may`;
   // CoW (D48): the token's gas-free permit when it has one, else an exact approval; the order is signed after.
-  if (ORDER_VENUES.has(route.provider)) return `, then to approve ${amount} for CoW (or sign a gas-free permit) unless it already may`;
+  if (route.provider === "cow") return `, then to approve ${amount} for CoW (or sign a gas-free permit) unless it already may`;
+  // UniswapX (D70): Permit2, which its order's reactor pulls through; an allowance that covers it is left as it is.
+  if (route.provider === "uniswapx") return `, then to approve Permit2 for ${amount} unless it already may`;
+  // 1inch Fusion (D70): exactly the input to 1inch's router, which pulls it when a resolver fills the order.
+  if (route.provider === "oneinch_fusion") return `, then to approve exactly ${amount} for 1inch`;
   return `, then to approve exactly ${amount}`;
 }
 
-/** The wallet's last prompt: a CoW token sale signs its order (no gas), every other route signs the swap (D48). */
+/** The wallet's last prompt: an order venue's token sale signs its order (no gas: CoW, 1inch Fusion, UniswapX), every other route signs the swap (D48, D70). */
 export const finalStep = (route: Pick<WebRoute, "provider" | "approvalSpender"> | null | undefined): string =>
   route && ORDER_VENUES.has(route.provider) && route.approvalSpender ? "sign the order — no gas" : "sign the swap";
 
@@ -453,6 +458,13 @@ function ReviewBody({draft, approved, from, native, slippage, route, gone, faile
         </div>
       ) : null}
       {route && !executing ? <ImportedNotes tokens={[from, to]} /> : null}
+      {route?.provider === "uniswapx" && !executing ? (
+        <div className={s.licenseBox} role="note" data-testid="swap-review-uniswapx-attribution">
+          <Text as="p" variant="meta" color="var(--ink2)" className={s.fine}>
+            {`UniswapX order: fillers compete to fill it and pay the gas; nothing is sent from your wallet but the signature. ${UNISWAP_ATTRIBUTION}.`}
+          </Text>
+        </div>
+      ) : null}
       {route?.provider === "fynd" && !executing ? (
         <div className={s.licenseBox} role="note" data-testid="swap-review-fynd-license">
           <Text as="p" variant="meta" color="var(--ink2)" selectable className={s.fine}>

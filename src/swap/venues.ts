@@ -47,6 +47,10 @@ export const VENUE_TRUST: Readonly<Record<string, VenueTrust>> = {
   // 1inch's API (through cp0x's proxy) routes and builds; the router call is decoded here and held to the request, an
   // unoswap route's pools proven on chain, and the swap simulated before signing (D69).
   oneinch: "provider-api",
+  // Gasless orders (D70): 1inch's quoter and UniswapX's Trading API price them; the order is built or decoded here,
+  // held to the request and read back by the gate before the signature.
+  oneinch_fusion: "provider-api",
+  uniswapx: "provider-api",
 };
 
 /** A venue's badge level; an unknown venue counts as its own API. */

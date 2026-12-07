@@ -100,6 +100,10 @@ export const DEFAULT_PROVIDERS: Readonly<Record<ProviderName, boolean>> = {
   across: true,
   // 1inch Classic (D69): Standard only, through cp0x's proxy with cp0x's key.
   oneinch: true,
+  // 1inch Fusion and UniswapX (D70): gasless signed orders, Standard only. Off by default until the owner's funded run;
+  // a viewer can switch them on in Settings.
+  oneinch_fusion: false,
+  uniswapx: false,
 };
 
 export const DEFAULT_RUNTIME_CONFIG: RuntimeConfig = {

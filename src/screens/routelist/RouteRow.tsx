@@ -67,6 +67,9 @@ export function routeMeta(r: WebRoute): string {
 }
 
 /** The "Preview" tag's tooltip: why the number is an estimate. */
+/** The Uniswap API Terms (§2.5): where its quotes are shown, the attribution (D70). */
+export const UNISWAP_ATTRIBUTION = "Powered by Uniswap Labs";
+
 export const PREVIEW_TAG_TEXT = "Priced for a sample address — your own quote loads once your wallet or address is in, and can differ slightly";
 
 export function RouteRow({route, to, payChainName, selected, tabbable, trustLine, preview, held, onSelect, ref}: RouteRowProps) {
@@ -113,6 +116,11 @@ export function RouteRow({route, to, payChainName, selected, tabbable, trustLine
         {trustLine ? (
           <Text variant="meta" color="var(--muted)" lines={2}>
             {venueTrustText(route.provider, payChainName)}
+          </Text>
+        ) : null}
+        {route.provider === "uniswapx" ? (
+          <Text variant="meta" color="var(--muted)" lines={1} data-testid="swap-route-uniswapx-attribution">
+            {UNISWAP_ATTRIBUTION}
           </Text>
         ) : null}
       </span>

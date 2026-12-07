@@ -222,6 +222,16 @@ const RULES: readonly Rule[] = [
     short: "Doesn't take a token that taxes transfers",
     detail: "The token you'd receive takes a fee on every transfer, so the amount 0x guarantees wouldn't arrive — it's left out.",
   },
+  // 1inch Fusion (D70): its auction ends a set margin under the quote (live ~0.5 %), so it quotes only under a max
+  // slippage at least that wide (protocol-swap2-1inch 0.1.0 fusion-provider).
+  {
+    provider: "oneinch_fusion",
+    category: "amount",
+    re: /the auction ends (\d+) bps under the quote, beyond the (\d+) bps slippage/,
+    short: (m) => `Needs a max slippage of at least ${(Number(m[1]) / 100 + 0.01).toFixed(2)}%`,
+    detail: (m) =>
+      `1inch Fusion's auction can end ${(Number(m[1]) / 100).toFixed(2)}% under its quote, more than your ${(Number(m[2]) / 100).toFixed(2)}% max slippage allows. Raise the slippage to see it — the order still never pays less than its minimum.`,
+  },
   {provider: "zeroex", category: "safety", re: /is below the requested slippage/, short: "Guarantees less than your slippage allows", detail: "Its guaranteed amount is below what your max slippage allows, so we left it out."},
   {
     provider: "zeroex",

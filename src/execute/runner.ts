@@ -15,7 +15,7 @@ import {SOURCE_CANCELLED_TEXT, SOURCE_REVERTED_TEXT, newRecord, recordSide, repl
 import {reportRefused} from "../activity/counter";
 import {chainByCaip2Web, tronPost} from "../catalog";
 import {usdOf} from "../swap/amount";
-import {PERMIT2_VENUES} from "../swap/providerMeta";
+import {ORDER_VENUES, PERMIT2_VENUES} from "../swap/providerMeta";
 import {executeSwap, type ExecuteDeps} from "./execute";
 import {maybeSent, refusalReport, swapErrorText, swapFailureExpected} from "./errors";
 import {decodeSwapId, encodeSwapId} from "./ids";
@@ -51,8 +51,9 @@ export function startSwap(input: StartSwapInput, deps: ExecuteDeps = {}): Promis
     // For the swap report (D41): its value by the page's prices and its slippage.
     ...(usdIn !== undefined ? {usdIn} : {}),
     slippageBps: reviewed.slippageBps,
-    // A CoW token sale is a signed order (D48); its native sale is an eth-flow transaction like any other.
-    ...(reviewed.provider === "cow" && reviewed.fromContract !== null ? {order: true} : {}),
+    // A CoW token sale is a signed order (D48); its native sale is an eth-flow transaction like any other. 1inch Fusion
+    // and UniswapX sell tokens only, always as a signed order (D70).
+    ...(ORDER_VENUES.has(reviewed.provider) && reviewed.fromContract !== null ? {order: true} : {}),
   };
   let started = false;
   // A Permit2 venue's token sale (0x, D38; the gate takes a permit from nothing else) signs its one-time Permit2

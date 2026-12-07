@@ -559,7 +559,7 @@ export interface ProxyOnlySlot {
 }
 
 /** The venues only cp0x's proxy reaches (connection.ts PROXY_ONLY), as providers.ts builds them. */
-export type ProxyOnlyVenue = "fynd" | "zeroex" | "across" | "kyberswap" | "oneinch";
+export type ProxyOnlyVenue = "fynd" | "zeroex" | "across" | "kyberswap" | "oneinch" | "uniswapx";
 
 /**
  * A proxy-only venue's slot on this page (Standard only, and only when the page builds that venue), else undefined:
@@ -587,7 +587,9 @@ export const standardFynd = (): ProxyOnlySlot | undefined => standardProxyOnly("
  * it holds.
  */
 export function proxyVenueLive(venue: string): boolean {
-  return !!runtime && (PROXY_VENUES as readonly string[]).includes(venue) && runtime.venueLive(venue as ProxyVenue);
+  // 1inch Fusion rides 1inch's slot (D70): the same proxy venue, another module.
+  const slot = venue === "oneinch_fusion" ? "oneinch" : venue;
+  return !!runtime && (PROXY_VENUES as readonly string[]).includes(slot) && runtime.venueLive(slot as ProxyVenue);
 }
 
 /** Resolves once this page's health check answered or gave up (3 s at most); at once on a page without Standard. */

@@ -73,6 +73,10 @@ trademark, used nominatively to name the venue; no endorsement is implied, and i
 `oneinch.png`, `oneinch@2x.png` (1inch) — 1inch's own app icon, its mark on its black tile
 (`https://1inch.com/favicon/apple-touch-icon.png`, 180 px), downscaled here (2026-12-07) to 32 / 64 px. 1inch's
 trademark, used nominatively to name the venue; no endorsement is implied, and it is not relicensed here.
+`oneinch_fusion.png`, `oneinch_fusion@2x.png` (1inch Fusion) are copies of it (2026-12-07).
+
+`uniswapx.png`, `uniswapx@2x.png` (UniswapX) — copies of `uniswap.png` / `uniswap@2x.png` above (2026-12-07): UniswapX
+is Uniswap Labs' order protocol. Uniswap Labs' trademark, used nominatively; no endorsement is implied.
 
 ## `walletconnect.svg` — WalletConnect's icon
 
