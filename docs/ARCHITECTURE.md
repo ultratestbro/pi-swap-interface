@@ -2284,9 +2284,16 @@ owner's funded run; a viewer switches them on in Settings.
   `samePermit2WitnessOrder`. `fusionProblem` holds the Limit Order Protocol order: the router's domain ("1inch
   Aggregation Router" v6, pinned router), the protocol's Order type, this account as maker, exactly the reviewed token
   and input, the reviewed token (the wrapped coin for a native payout) at or above the minimum, receiver the recipient
-  or a pinned settlement (a native payout must go through it: it unwraps), no Permit2 or allowed sender, expiry ≤ 16
-  min. The extension is not part of the signed payload: the module's own check holds it. Each order kind is refused
-  from any other venue.
+  or a pinned settlement, only the maker traits the module sets (settlement post-interaction + extension always on;
+  the unwrap bit exactly for a native payout; no Permit2, pre-interaction, epoch or allowed sender), expiry ≤ 16 min.
+  Each order kind is refused from any other venue. A UniswapX approval may exceed the input (the account's other open
+  orders, as CoW's), never fall below it.
+- Independent review (2026-12-07) found no way past the gate; fixed: a native Fusion payout without fees (the router
+  unwraps, no settlement) was refused, the trait rules were looser than the module's, a second open UniswapX order of
+  the same token was refused. **Open (SDK):** behind a settlement a Fusion order's payee is its extension's, which the
+  engine's plan doesn't carry (`typed-order` has only `typedData`), so the gate takes the module's check for it — ask
+  the SDK to put `orderExtension` on the plan so the gate can re-run `checkFusionOrder`. Pre-existing: a pins venue's
+  typed order of an unknown kind (Omniston's are legitimate) is held only by its message.
 - The page's provider wrapper (`delegate`) now passes swap2-core 0.20's `verifyPermit2Order` and
   `permit2OrderSpenders`: without them the engine refuses every UniswapX order.
 - Activity: "Waiting for a resolver" / "Waiting for a filler"; an unfilled order is "Not filled" and says the

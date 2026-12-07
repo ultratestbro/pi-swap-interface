@@ -437,7 +437,8 @@ export function checkPlan(plan: Swap2ExecutionPlan, r: ReviewedSwap): string | n
   if (plan.minDestAmount < r.minOut) return "the guaranteed output dropped below what you reviewed";
   // A CoW order's allowance also covers the account's other open orders of the token (swap2-core 0.17.0, D48): never
   // less than the input. Only the GPv2 vault relayer takes one (gpv2Problem), and it moves nothing without a signed order.
-  const gpv2 = plan.source.kind === "typed-order" && isGpv2Order(plan.source.typedData);
+  // A UniswapX order's Permit2 allowance likewise covers the account's other open orders of the token (D70).
+  const gpv2 = plan.source.kind === "typed-order" && (isGpv2Order(plan.source.typedData) || orderKindOf(plan.source.typedData) === "permit2");
   for (const a of plan.approvals) {
     if (!r.fromContract || !same(a.token, r.fromContract)) return "an approval for another token";
     if (!r.approvalSpender || !same(a.spender, r.approvalSpender)) return "an approval for a spender you didn't review";
@@ -824,10 +825,12 @@ const ZERO = "0x0000000000000000000000000000000000000000";
  * A 1inch Fusion plan beyond checkPlan (D70), or null: a token sale on one network, approved to the chain's pinned
  * router only, signed as one Limit Order Protocol order on that router's domain ("1inch Aggregation Router" v6) with
  * the protocol's own Order type — this account as maker, exactly the reviewed token and input, the reviewed token as
- * taker asset (the chain's wrapped coin for a native payout), at least the reviewed minimum, an expiry at most
- * FUSION_MAX_LIFETIME_S away, no Permit2 and no allowed sender. Its receiver is the reviewed recipient, or (when the
- * extension names a custom receiver or unwraps) one of the chain's pinned settlement contracts: the extension itself
- * is not part of the signed payload, so the module's own checkFusionOrder, run before the quote was shown, holds it.
+ * taker asset (the chain's wrapped coin for a native payout, which the router unwraps: the unwrap bit set exactly
+ * then), at least the reviewed minimum, an expiry at most FUSION_MAX_LIFETIME_S away, and only the maker traits the
+ * module sets (the settlement's post-interaction and extension always on; no Permit2, pre-interaction, epoch or
+ * allowed sender). Its receiver is the reviewed recipient (zero = the maker, when that is the recipient) or one of
+ * the chain's pinned settlements; behind a settlement the payee is the extension's, which the signed payload doesn't
+ * carry (the engine's plan drops it) — the module's own checkFusionOrder, run before the quote was shown, holds it.
  */
 export function fusionProblem(plan: Swap2ExecutionPlan, r: ReviewedSwap, nowMs = Date.now()): string | null {
   const id = evmChainId(plan.fromChain);
@@ -866,11 +869,22 @@ export function fusionProblem(plan: Swap2ExecutionPlan, r: ReviewedSwap, nowMs =
   const receiver = str(message.receiver) ?? "";
   const toRecipient = same(receiver, r.recipient) || (same(receiver, ZERO) && same(r.recipient, r.refundAddress));
   if (!toRecipient && !settlements.some((x) => same(x, receiver))) return "an order that pays someone else";
-  if (nativeOut && toRecipient) return "a native payout that isn't unwrapped by the settlement";
-  const bit = (n: bigint) => (traits >> n) & 1n;
-  if (bit(MAKER_TRAITS.usePermit2) || bit(MAKER_TRAITS.needCheckEpochManager)) return "an order with an option the app doesn't take";
+  // The module's own trait rules (checkFusionOrder): only the bits it sets, the settlement always runs (post-interaction
+  // with an extension the salt commits to), and the router unwraps exactly when the payout is the native coin.
+  const flag = (n: bigint) => 1n << n;
   const field = (f: {from: bigint; bits: bigint}) => (traits >> f.from) & ((1n << f.bits) - 1n);
-  if (field(MAKER_TRAITS.allowedSender) !== 0n) return "an order with an option the app doesn't take";
+  const known =
+    flag(MAKER_TRAITS.noPartialFills) |
+    flag(MAKER_TRAITS.allowMultipleFills) |
+    flag(MAKER_TRAITS.postInteraction) |
+    flag(MAKER_TRAITS.hasExtension) |
+    flag(MAKER_TRAITS.unwrapWeth) |
+    (((1n << MAKER_TRAITS.expiration.bits) - 1n) << MAKER_TRAITS.expiration.from) |
+    (((1n << MAKER_TRAITS.nonceOrEpoch.bits) - 1n) << MAKER_TRAITS.nonceOrEpoch.from);
+  if (traits & ~known) return "an order with an option the app doesn't take";
+  if (!(traits & flag(MAKER_TRAITS.postInteraction)) || !(traits & flag(MAKER_TRAITS.hasExtension)) || (salt & ((1n << 160n) - 1n)) === 0n)
+    return "an order that doesn't run its settlement";
+  if (Boolean(traits & flag(MAKER_TRAITS.unwrapWeth)) !== nativeOut) return nativeOut ? "an order that doesn't pay the native coin you reviewed" : "an order that unwraps a token you didn't ask for";
   const expiry = Number(field(MAKER_TRAITS.expiration));
   const now = Math.floor(nowMs / 1000);
   if (!expiry || expiry <= now || expiry > now + FUSION_MAX_LIFETIME_S) return "an order that stays open too long";

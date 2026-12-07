@@ -10,7 +10,7 @@ import {ONEINCH_CHAINS, ONEINCH_ROUTER_V6} from "@anywalletkit/protocol-swap2-1i
 import {uniswapXTypedData, type V3DutchOrder} from "@anywalletkit/protocol-swap2-uniswapx/orders";
 import {UNISWAPX_COSIGNERS, UNISWAPX_REACTORS} from "@anywalletkit/protocol-swap2-uniswapx/provider";
 import type {ReviewedSwap} from "../../../src/contracts/execution";
-import {checkPlanBrowser, createSwapGate, fusionProblem, planWrites, stableJson, uniswapXProblem} from "../../../src/execute/gate";
+import {checkPlan, checkPlanBrowser, createSwapGate, fusionProblem, planWrites, stableJson, uniswapXProblem} from "../../../src/execute/gate";
 import {venueRule} from "../../../src/execute/pins";
 
 const ME = "0x8ba1f109551bd432803012645ac136ddd64dba72";
@@ -112,6 +112,14 @@ describe("UniswapX (D70): a Permit2 witness order held to the review", () => {
     expect(uniswapXProblem(plan("uniswapx", uxOrder(over), PERMIT2_ADDRESS), review("uniswapx"), NOW_MS)).toMatch(why);
   });
 
+  it("its Permit2 allowance may cover the account's other open orders (more than the input), never another amount below it", () => {
+    const reviewedUx = review("uniswapx", {approvalSpender: PERMIT2_ADDRESS});
+    const more = plan("uniswapx", uxOrder(), PERMIT2_ADDRESS, {approvals: [{token: USDC, spender: PERMIT2_ADDRESS, amount: AMOUNT * 3n}]});
+    expect(checkPlan(more, reviewedUx)).toBeNull();
+    const less = plan("uniswapx", uxOrder(), PERMIT2_ADDRESS, {approvals: [{token: USDC, spender: PERMIT2_ADDRESS, amount: AMOUNT - 1n}]});
+    expect(checkPlan(less, reviewedUx)).toMatch(/another amount/);
+  });
+
   it("refuses an approval to anything but Permit2, another network, and a native sale", () => {
     expect(uniswapXProblem(plan("uniswapx", uxOrder(), REACTOR), review("uniswapx"), NOW_MS)).toMatch(/approval for a contract/);
     expect(uniswapXProblem(plan("uniswapx", uxOrder(), PERMIT2_ADDRESS, {destChain: "eip155:1"}), review("uniswapx"), NOW_MS)).toMatch(/another network/);
@@ -148,7 +156,12 @@ describe("UniswapX (D70): a Permit2 witness order held to the review", () => {
 const ROUTER = ONEINCH_ROUTER_V6.toLowerCase();
 const SETTLEMENT = FUSION_SETTLEMENTS[8453]![0]!;
 
-function fusion(over: {maker?: string; receiver?: string; makerAsset?: string; takerAsset?: string; making?: bigint; taking?: bigint; expiration?: bigint; router?: string} = {}): string {
+/** The settlement always runs (post-interaction with an extension), as the module builds every order. */
+const SETTLED = (1n << 251n) | (1n << 249n);
+
+function fusion(
+  over: {maker?: string; receiver?: string; makerAsset?: string; takerAsset?: string; making?: bigint; taking?: bigint; expiration?: bigint; router?: string; unwrap?: boolean; extraTraits?: bigint; traits?: bigint} = {},
+): string {
   const td = fusionTypedData(8453, over.router ?? ROUTER, {
     salt: 123456789n,
     maker: over.maker ?? ME,
@@ -157,7 +170,11 @@ function fusion(over: {maker?: string; receiver?: string; makerAsset?: string; t
     takerAsset: over.takerAsset ?? WETH,
     makingAmount: over.making ?? AMOUNT,
     takingAmount: over.taking ?? MIN,
-    makerTraits: fusionMakerTraits({expiration: over.expiration ?? BigInt(NOW + 200), allowPartialFills: false, allowMultipleFills: false, unwrapWeth: false}),
+    makerTraits:
+      over.traits ??
+      (fusionMakerTraits({expiration: over.expiration ?? BigInt(NOW + 200), allowPartialFills: false, allowMultipleFills: false, unwrapWeth: over.unwrap ?? false}) |
+        SETTLED |
+        (over.extraTraits ?? 0n)),
   });
   return JSON.stringify(td);
 }
@@ -183,11 +200,22 @@ describe("1inch Fusion (D70): a Limit Order Protocol order held to the review", 
     expect(fusionProblem(plan("oneinch_fusion", fusion(over), ROUTER), review("oneinch_fusion"), NOW_MS)).toMatch(why);
   });
 
-  it("a native payout must go through the settlement (it unwraps); its taker asset is the wrapped coin", () => {
+  it("a native payout is the wrapped coin, unwrapped by the router (the unwrap bit set exactly then), to the recipient or via a settlement", () => {
     const native = review("oneinch_fusion", {destToken: ZERO});
     const wrapped = ONEINCH_CHAINS[8453]!.wrappedNative;
-    expect(fusionProblem(plan("oneinch_fusion", fusion({takerAsset: wrapped, receiver: SETTLEMENT}), ROUTER), native, NOW_MS)).toBeNull();
-    expect(fusionProblem(plan("oneinch_fusion", fusion({takerAsset: wrapped}), ROUTER), native, NOW_MS)).toMatch(/isn't unwrapped/);
+    expect(fusionProblem(plan("oneinch_fusion", fusion({takerAsset: wrapped, receiver: SETTLEMENT, unwrap: true}), ROUTER), native, NOW_MS)).toBeNull();
+    expect(fusionProblem(plan("oneinch_fusion", fusion({takerAsset: wrapped, unwrap: true}), ROUTER), native, NOW_MS)).toBeNull();
+    expect(fusionProblem(plan("oneinch_fusion", fusion({takerAsset: wrapped, receiver: SETTLEMENT}), ROUTER), native, NOW_MS)).toMatch(/doesn't pay the native coin/);
+    expect(fusionProblem(plan("oneinch_fusion", fusion({unwrap: true}), ROUTER), review("oneinch_fusion"), NOW_MS)).toMatch(/unwraps a token/);
+  });
+
+  it("takes only the maker traits the module sets: the settlement always runs, no Permit2, pre-interaction or allowed sender", () => {
+    const r = review("oneinch_fusion");
+    const exp = BigInt(NOW + 200) << 80n;
+    expect(fusionProblem(plan("oneinch_fusion", fusion({traits: exp}), ROUTER), r, NOW_MS)).toMatch(/doesn't run its settlement/);
+    for (const extra of [1n << 248n, 1n << 252n, 1n << 250n, 1n]) {
+      expect(fusionProblem(plan("oneinch_fusion", fusion({extraTraits: extra}), ROUTER), r, NOW_MS)).toMatch(/option the app doesn't take/);
+    }
   });
 
   it("refuses an approval to anything but the router", () => {
