@@ -2290,9 +2290,11 @@ owner's funded run; a viewer switches them on in Settings.
   orders, as CoW's), never fall below it.
 - Independent review (2026-12-07) found no way past the gate; fixed: a native Fusion payout without fees (the router
   unwraps, no settlement) was refused, the trait rules were looser than the module's, a second open UniswapX order of
-  the same token was refused. **Open (SDK):** behind a settlement a Fusion order's payee is its extension's, which the
-  engine's plan doesn't carry (`typed-order` has only `typedData`), so the gate takes the module's check for it — ask
-  the SDK to put `orderExtension` on the plan so the gate can re-run `checkFusionOrder`. Pre-existing: a pins venue's
+  the same token was refused. Behind a settlement a Fusion order's payee is its extension's, which the engine's plan
+  doesn't carry (`typed-order` has only `typedData`). **Patch here** (src/swap/fusionExtensions.ts): the page's Fusion
+  provider is wrapped so its build's `orderExtension` is kept by the exact typed data, and `fusionProblem` re-runs the
+  module's `checkFusionOrder` on the order and that extension (the salt commits to it; an unknown or foreign one is
+  refused). **Asked of the SDK:** carry `orderExtension` on the plan, then this patch goes. Pre-existing: a pins venue's
   typed order of an unknown kind (Omniston's are legitimate) is held only by its message.
 - The page's provider wrapper (`delegate`) now passes swap2-core 0.20's `verifyPermit2Order` and
   `permit2OrderSpenders`: without them the engine refuses every UniswapX order.

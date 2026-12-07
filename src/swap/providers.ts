@@ -63,6 +63,7 @@ import {layerswapDepositoryServes} from "./providerMeta";
 import {coolDownOnRateLimit, delegate, either, isWrapPair, narrowRoute, paced, payoutToSigner, whileLive, withQuoteGap} from "./providerWrappers";
 import {rpcFailoverFetch} from "./rpcFailover";
 import {createProviderStores, type ProviderStores} from "./stores";
+import {rememberFusionExtension} from "./fusionExtensions";
 
 /** li.quest/v1/chains names 0x198F… as Flare's Diamond; the canonical 0x1231… has no code there (server SRV:296-298). */
 const LIFI_FLARE_DIAMOND: Readonly<Record<string, readonly string[]>> = {"eip155:14": ["0x198FC70Dfe05E755C81e54bd67Bff3F729344B9b"]};
@@ -418,7 +419,16 @@ export function buildProviders(
     // quote is shown; the gate holds the signed payload again (gate.ts fusionProblem). The order lives in this page's
     // memory from the quote to its registration, so the proxy stays stateless. Token sales only.
     const slot = extras.oneinch;
-    out.push(whileLive(oneInchFusionProvider({enabled: true, apiKey: PROXY_KEY_PLACEHOLDER, baseUrl: slot.base}), slot.live));
+    const fusion = oneInchFusionProvider({enabled: true, apiKey: PROXY_KEY_PLACEHOLDER, baseUrl: slot.base});
+    // The build's extension, for the gate (the engine's plan doesn't carry it): see fusionExtensions.ts.
+    const keepExtension = delegate(fusion, {
+      buildDeposit: async (quote) => {
+        const tx = await fusion.buildDeposit(quote);
+        if (typeof tx.typedData === "string" && typeof tx.orderExtension === "string") rememberFusionExtension(tx.typedData, tx.orderExtension);
+        return tx;
+      },
+    });
+    out.push(whileLive(keepExtension, slot.live));
   }
   if (on.uniswapx && extras.uniswapx) {
     // UniswapX (D70): a gasless order filled by UniswapX fillers on Ethereum, Base, Arbitrum, BNB Chain and Robinhood

@@ -33,7 +33,8 @@ import type {Swap2ExecutionPlan} from "@anywalletkit/protocol-swap2-core/swap2/b
 import type {RemotePins} from "@anywalletkit/protocol-swap2-core/types";
 import {PERMIT2_ADDRESS, PERMIT2_TRANSFER_TYPES, appendPermit2Signature} from "@anywalletkit/protocol-swap2-core/util";
 import {GPV2_ORDER_FIELDS, GPV2_VAULT_RELAYER, assertGpv2Order, assertGpv2Permit, isGpv2Order, readPermit2WitnessOrder, samePermit2WitnessOrder} from "@anywalletkit/protocol-swap2-core";
-import {FUSION_DOMAIN_NAME, FUSION_DOMAIN_VERSION, FUSION_ORDER_TYPES, MAKER_TRAITS} from "@anywalletkit/protocol-swap2-1inch/fusion";
+import {FUSION_DOMAIN_NAME, FUSION_DOMAIN_VERSION, FUSION_ORDER_TYPES, MAKER_TRAITS, checkFusionOrder} from "@anywalletkit/protocol-swap2-1inch/fusion";
+import {fusionExtensionOf} from "../swap/fusionExtensions";
 import {FUSION_SETTLEMENTS} from "@anywalletkit/protocol-swap2-1inch/fusion-provider";
 import {ONEINCH_CHAINS} from "@anywalletkit/protocol-swap2-1inch/router";
 import {checkUniswapXOrder, uniswapXOrderFromTypedData} from "@anywalletkit/protocol-swap2-uniswapx/orders";
@@ -832,7 +833,12 @@ const ZERO = "0x0000000000000000000000000000000000000000";
  * the chain's pinned settlements; behind a settlement the payee is the extension's, which the signed payload doesn't
  * carry (the engine's plan drops it) — the module's own checkFusionOrder, run before the quote was shown, holds it.
  */
-export function fusionProblem(plan: Swap2ExecutionPlan, r: ReviewedSwap, nowMs = Date.now()): string | null {
+export function fusionProblem(
+  plan: Swap2ExecutionPlan,
+  r: ReviewedSwap,
+  nowMs = Date.now(),
+  extensionOf: (typedData: string) => string | undefined = fusionExtensionOf,
+): string | null {
   const id = evmChainId(plan.fromChain);
   const chain = id === null ? undefined : ONEINCH_CHAINS[id];
   const settlements = id === null ? undefined : FUSION_SETTLEMENTS[id];
@@ -888,6 +894,41 @@ export function fusionProblem(plan: Swap2ExecutionPlan, r: ReviewedSwap, nowMs =
   const expiry = Number(field(MAKER_TRAITS.expiration));
   const now = Math.floor(nowMs / 1000);
   if (!expiry || expiry <= now || expiry > now + FUSION_MAX_LIFETIME_S) return "an order that stays open too long";
+  // The payee behind a settlement is the extension's: the page's own provider built it (fusionExtensions.ts), the salt
+  // commits to it, and the module's own reader holds the whole order to the review — receiver, minimum, no extra call.
+  const extension = extensionOf(s.typedData);
+  if (!extension) return "the order's terms aren't known to this page";
+  try {
+    checkFusionOrder(
+      {
+        salt,
+        maker: str(message.maker)!,
+        receiver,
+        makerAsset: str(message.makerAsset)!,
+        takerAsset: str(message.takerAsset)!,
+        makingAmount: making,
+        takingAmount: taking,
+        makerTraits: traits,
+      },
+      extension,
+      {
+        chainId: id,
+        router: chain.router,
+        settlements,
+        wrappedNative: chain.wrappedNative,
+        maker: r.refundAddress,
+        tokenIn: r.fromContract,
+        tokenOut: r.destToken,
+        amountIn: r.amountIn,
+        receiver: r.recipient,
+        minAmountOut: r.minOut,
+        now,
+        maxLifetime: FUSION_MAX_LIFETIME_S,
+      },
+    );
+  } catch (e) {
+    return `the order is not the reviewed swap (${e instanceof Error ? e.message : "unreadable"})`;
+  }
   return null;
 }
 
