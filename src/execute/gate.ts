@@ -34,10 +34,9 @@ import type {RemotePins} from "@anywalletkit/protocol-swap2-core/types";
 import {PERMIT2_ADDRESS, PERMIT2_TRANSFER_TYPES, appendPermit2Signature} from "@anywalletkit/protocol-swap2-core/util";
 import {GPV2_ORDER_FIELDS, GPV2_VAULT_RELAYER, assertGpv2Order, assertGpv2Permit, isGpv2Order, readPermit2WitnessOrder, samePermit2WitnessOrder} from "@anywalletkit/protocol-swap2-core";
 import {FUSION_DOMAIN_NAME, FUSION_DOMAIN_VERSION, FUSION_ORDER_TYPES, MAKER_TRAITS, checkFusionOrder} from "@anywalletkit/protocol-swap2-1inch/fusion";
-import {fusionExtensionOf} from "../swap/fusionExtensions";
 import {FUSION_SETTLEMENTS} from "@anywalletkit/protocol-swap2-1inch/fusion-provider";
-import {ONEINCH_CHAINS} from "@anywalletkit/protocol-swap2-1inch/router";
-import {checkUniswapXOrder, uniswapXOrderFromTypedData} from "@anywalletkit/protocol-swap2-uniswapx/orders";
+import {ONEINCH_CHAINS, oneInchNativeSwaps} from "@anywalletkit/protocol-swap2-1inch/router";
+import {checkUniswapXOrder, uniswapXNativeOutputRefused, uniswapXOrderFromTypedData} from "@anywalletkit/protocol-swap2-uniswapx/orders";
 import {UNISWAPX_COSIGNERS, UNISWAPX_REACTORS, uniswapXPermit2OrderSpenders} from "@anywalletkit/protocol-swap2-uniswapx/provider";
 import {COW_DEPLOYMENTS, decodeEthFlowCall, deploymentOf} from "@anywalletkit/protocol-swap2-cow";
 import type {ChainFamily} from "../contracts/domain";
@@ -792,6 +791,9 @@ export function uniswapXProblem(plan: Swap2ExecutionPlan, r: ReviewedSwap, nowMs
   const s = plan.source;
   if (s.kind !== "typed-order") return "a payment UniswapX never makes";
   if (!r.fromContract) return "an order signature on a native-coin sale";
+  // Arc (D71): its coin counts 18 decimals natively and 6 as its ERC-20, so a zero-address output would be paid in the
+  // wrong unit; the module refuses it (uniswapx 0.2.0), and so does this.
+  if (uniswapXNativeOutputRefused(id, r.destToken) || uniswapXNativeOutputRefused(id, plan.destToken)) return "an order that pays a native coin UniswapX doesn't pay on this network";
   if (orderKindOf(s.typedData) !== "permit2") return "an order signature of another kind than a UniswapX order";
   const spender = witnessSpender(s.typedData);
   if (!uniswapXPermit2OrderSpenders(plan.fromChain).some((x) => same(x, spender))) return "an order for a contract the app doesn't trust";
@@ -831,14 +833,11 @@ const ZERO = "0x0000000000000000000000000000000000000000";
  * module sets (the settlement's post-interaction and extension always on; no Permit2, pre-interaction, epoch or
  * allowed sender). Its receiver is the reviewed recipient (zero = the maker, when that is the recipient) or one of
  * the chain's pinned settlements; behind a settlement the payee is the extension's, which the signed payload doesn't
- * carry (the engine's plan drops it) — the module's own checkFusionOrder, run before the quote was shown, holds it.
+ * carry: the plan carries it beside the order (swap2-core 0.21 `typed-order.orderExtension`, D71), the salt commits to
+ * it, and the module's own checkFusionOrder holds the whole order to the review again here. A plan without it is
+ * refused. No native payout where the package lists no native coin (Arc: its gas coin is USDC, D71).
  */
-export function fusionProblem(
-  plan: Swap2ExecutionPlan,
-  r: ReviewedSwap,
-  nowMs = Date.now(),
-  extensionOf: (typedData: string) => string | undefined = fusionExtensionOf,
-): string | null {
+export function fusionProblem(plan: Swap2ExecutionPlan, r: ReviewedSwap, nowMs = Date.now()): string | null {
   const id = evmChainId(plan.fromChain);
   const chain = id === null ? undefined : ONEINCH_CHAINS[id];
   const settlements = id === null ? undefined : FUSION_SETTLEMENTS[id];
@@ -870,6 +869,9 @@ export function fusionProblem(
   if (!same(str(message.maker), r.refundAddress)) return "an order from another account";
   if (!same(str(message.makerAsset), r.fromContract) || making !== r.amountIn) return "the order doesn't sell exactly the reviewed amount";
   const nativeOut = same(r.destToken, ZERO);
+  // Arc (D71): the router's wrapped coin is WUSDC (18 decimals) and the catalog lists no native coin, so no order may
+  // pay "the native coin" there; the module refuses the request too.
+  if (nativeOut && !oneInchNativeSwaps(id)) return "an order that pays a native coin this network's 1inch doesn't trade";
   if (!same(str(message.takerAsset), nativeOut ? chain.wrappedNative : r.destToken)) return "an order for another token";
   if (taking < r.minOut) return "an order below the minimum you reviewed";
   const receiver = str(message.receiver) ?? "";
@@ -894,9 +896,10 @@ export function fusionProblem(
   const expiry = Number(field(MAKER_TRAITS.expiration));
   const now = Math.floor(nowMs / 1000);
   if (!expiry || expiry <= now || expiry > now + FUSION_MAX_LIFETIME_S) return "an order that stays open too long";
-  // The payee behind a settlement is the extension's: the page's own provider built it (fusionExtensions.ts), the salt
-  // commits to it, and the module's own reader holds the whole order to the review — receiver, minimum, no extra call.
-  const extension = extensionOf(s.typedData);
+  // The payee behind a settlement is the extension's: the plan carries the build's extension (swap2-core 0.21), the
+  // salt commits to it, and the module's own reader holds the whole order to the review — receiver, minimum, no extra
+  // call. Without it the order's payee can't be read, so it is refused.
+  const extension = s.orderExtension;
   if (!extension) return "the order's terms aren't known to this page";
   try {
     checkFusionOrder(

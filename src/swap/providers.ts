@@ -63,7 +63,6 @@ import {layerswapDepositoryServes} from "./providerMeta";
 import {coolDownOnRateLimit, delegate, either, isWrapPair, narrowRoute, paced, payoutToSigner, whileLive, withQuoteGap} from "./providerWrappers";
 import {rpcFailoverFetch} from "./rpcFailover";
 import {createProviderStores, type ProviderStores} from "./stores";
-import {rememberFusionExtension} from "./fusionExtensions";
 
 /** li.quest/v1/chains names 0x198F… as Flare's Diamond; the canonical 0x1231… has no code there (server SRV:296-298). */
 const LIFI_FLARE_DIAMOND: Readonly<Record<string, readonly string[]>> = {"eip155:14": ["0x198FC70Dfe05E755C81e54bd67Bff3F729344B9b"]};
@@ -400,8 +399,8 @@ export function buildProviders(
     );
   }
   if (on.oneinch && extras.oneinch) {
-    // 1inch Classic (D69): same-network swaps on Ethereum, Base, BNB Chain, Polygon and Robinhood Chain through the
-    // pinned Aggregation Router V6. The module's LOCAL provider runs here, so every check runs on this device: the
+    // 1inch Classic (D69, D71): same-network swaps on every chain of the package's ONEINCH_CHAINS (15 since 0.3.0)
+    // through the chain's pinned Aggregation Router V6. The module's LOCAL provider runs here, so every check runs on this device: the
     // calldata decoded strictly and held to the request (router, tokens, amount, receiver, minimum, no flags), an
     // unoswap* route's pools proven on chain (CREATE2 of a pinned factory) over the page's RPCs, 1inch's own fee read
     // and itemized, the swap simulated before anything is approved and again before signing; gas the account's own
@@ -413,26 +412,18 @@ export function buildProviders(
     out.push(whileLive(oneInchProvider({apiKey: PROXY_KEY_PLACEHOLDER, baseUrl: slot.base, rpcUrls}), slot.live));
   }
   if (on.oneinch_fusion && extras.oneinch) {
-    // 1inch Fusion (D70): a gasless Dutch-auction order on the same five chains, through the same cp0x slot (its
+    // 1inch Fusion (D70, D71): a gasless Dutch-auction order where the package pins a settlement (FUSION_SETTLEMENTS), through the same cp0x slot (its
     // quoter, relayer and order status). The order and its extension are built HERE as 1inch's SDK builds them and held
     // by the module to the request (pinned settlement, receiver, minimum within the slippage, no extra call) before the
     // quote is shown; the gate holds the signed payload again (gate.ts fusionProblem). The order lives in this page's
     // memory from the quote to its registration, so the proxy stays stateless. Token sales only.
     const slot = extras.oneinch;
-    const fusion = oneInchFusionProvider({enabled: true, apiKey: PROXY_KEY_PLACEHOLDER, baseUrl: slot.base});
-    // The build's extension, for the gate (the engine's plan doesn't carry it): see fusionExtensions.ts.
-    const keepExtension = delegate(fusion, {
-      buildDeposit: async (quote) => {
-        const tx = await fusion.buildDeposit(quote);
-        if (typeof tx.typedData === "string" && typeof tx.orderExtension === "string") rememberFusionExtension(tx.typedData, tx.orderExtension);
-        return tx;
-      },
-    });
-    out.push(whileLive(keepExtension, slot.live));
+    // The build's extension reaches the gate on the plan (swap2-core 0.21 `typed-order.orderExtension`, D71).
+    out.push(whileLive(oneInchFusionProvider({enabled: true, apiKey: PROXY_KEY_PLACEHOLDER, baseUrl: slot.base}), slot.live));
   }
   if (on.uniswapx && extras.uniswapx) {
-    // UniswapX (D70): a gasless order filled by UniswapX fillers on Ethereum, Base, Arbitrum, BNB Chain and Robinhood
-    // Chain, quoted through cp0x's slot (the Trading API with cp0x's key). One Permit2 witness signature: the module
+    // UniswapX (D70, D71): a gasless order filled by UniswapX fillers where the package pins a reactor (UNISWAPX_REACTORS:
+    // Ethereum, Base, Arbitrum, BNB Chain, Robinhood Chain, Avalanche, Arc), quoted through cp0x's slot (the Trading API with cp0x's key). One Permit2 witness signature: the module
     // decodes the API's order, checks it against the request (pinned reactor and cosigner, this account as swapper,
     // exactly the input, one output to the recipient at or above the minimum) and the engine and the gate read it back
     // before signing (gate.ts uniswapXProblem). Token sales only; the Trading API quotes from about $300 of input.

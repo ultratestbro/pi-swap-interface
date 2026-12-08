@@ -2305,6 +2305,61 @@ owner's funded run; a viewer switches them on in Settings.
 - Live (local cp0x-api with the keys, 500 USDC → WETH on Base): UniswapX 0.3426 WETH with its attribution; Fusion
   refused at the auto 0.1 % with the slippage line, quoted at 1 % (0.3417, min 0.3383). No order was signed.
 
+**D71 — The SDK set on swap2-core 0.21; 1inch on fifteen chains, UniswapX on seven; the Fusion patch retired (owner,
+2026-12-08).** protocol-swap2-1inch 0.3.0 pins swap2-core 0.21.0 and swap2-wrap 0.5.4 exactly, so it can't come alone:
+the owner chose the whole set of the 2026-12-07 evening release and every new chain ("all 10").
+- **Versions.** swap2-core 0.20.0 → 0.21.0, swap2-wrap 0.5.3 → 0.5.4, protocol-swap2-1inch 0.1.0 → 0.3.0,
+  protocol-swap2-uniswapx 0.1.0 → 0.2.0, and every other swap2 module one patch up onto core 0.21 (0x 0.3.4, across
+  0.1.9, balancer 0.4.4, cctp 0.6.6, chainflip 0.4.18, cow 0.2.4, curve 0.2.4, fynd 0.4.4, jupiter 0.3.19, kyberswap
+  0.3.4, layerswap 0.1.4, lifi 0.9.4, near-intents 0.3.16, omniston 0.5.18, relay 0.1.14, router 0.9.4, stargate 0.1.8,
+  symbiosis 0.1.13, thorchain 0.4.12, uniswap 0.6.4, usdt0 0.5.12). @anywalletkit/core 0.11.0 and swap2-assets 0.3.0
+  stay; one copy of core and wrap in the lockfile. Those patch releases change nothing but the core pin: README, types
+  and code are byte for byte the old ones. swap2-core 0.21's one change: the plan's `typed-order` source carries the
+  build's `orderExtension` (hex-checked by the engine), not signed.
+- **The Fusion patch is gone** (src/swap/fusionExtensions.ts and the `buildDeposit` wrapper that fed it, D70):
+  `fusionProblem` reads the extension from `plan.source.orderExtension` and re-runs the module's `checkFusionOrder` on
+  it as before. A plan without one is refused ("the order's terms aren't known to this page"); one that isn't the
+  order's own fails the salt commitment; the armed write is still the plan's typed data only.
+- **1inch Classic and Fusion: fifteen chains** — 0.2.0 added Arbitrum, Optimism, Gnosis, Linea, 0.3.0 Avalanche, Sonic,
+  Unichain, Monad, HyperEVM, Arc. Nothing here lists them: `oneInchServes` / `fusionServes`, `orderSpender`, the pins
+  (`oneInchPins`) and the gate read ONEINCH_CHAINS and FUSION_SETTLEMENTS. HyperEVM (0x5281…e176) and Arc
+  (0xE08C…6bdA) have their own router builds, the others the canonical 0x1111…2A65; settlements 0x2Ad5…1Ef5, and
+  0x6549…B30F on Monad, HyperEVM and Arc. The package proves the contracts Sourcify lacks (its README "Proofs").
+- **Arc**: gas is USDC and the catalog lists no native coin there, so its USDC is the ERC-20 0x3600…0000 and the module
+  refuses the native coin either way before any call (live: no API call made). The router's wrapped coin there is WUSDC
+  (18 decimals). New in the gate: `fusionProblem` refuses a native payout wherever `oneInchNativeSwaps` says no (Arc)
+  instead of accepting WUSDC unwrapped; the scope line reads "Not for the native coin on this network" (1inch, Fusion,
+  UniswapX). On the other new chains a native payout is the chain's wrapped coin as before (WAVAX, wS, WMON, WHYPE,
+  WETH, WXDAI), unwrapped by the router.
+- **UniswapX 0.2.0**: Avalanche and Arc (Dutch V3; reactors from `UNISWAPX_REACTORS`, the same cosigner). On Arc it
+  never pays the native coin (18 decimals natively, 6 as the ERC-20: a zero-address output would pay the wrong unit);
+  the module refuses it, and `uniswapXProblem` now does too (`uniswapXNativeOutputRefused`).
+- **Fusion's slippage line** already read the margin from the refusal, so it reads right whatever the chain's: live at
+  0.30 % for 100 USDC the auction ended 0.49 % under on Sonic, 0.50 % on Arc, 0.68 % on Avalanche ("Needs a max slippage
+  of at least 0.69%").
+- **cp0x-api first** (branch `feat/swap-web-oneinch-chains`): `ONEINCH_CHAIN_IDS` (and with it every Classic, quoter,
+  relayer and status route) and `UNISWAPX_CHAIN_IDS` get the new chains; same paths, queries and bodies as before (the
+  modules' requests are unchanged). Until it is live the page's 1inch calls on these chains get 404 and the rows say so.
+  The RPC route already maps every new chain (`SWAP_WEB_RPC_CHAINS`, if set in production, must list them).
+- **Live** (2026-12-08, local cp0x-api with its keys, the modules' own providers, read-only; nothing signed or sent):
+  - Classic, 100 USDC → the native coin (Arc: → EURC), execution quote with every module check: quoted on all ten —
+    Arbitrum 0.07018 ETH, Optimism 0.07022 ETH, Gnosis 99.90 xDAI, Linea 0.07022 ETH, Avalanche 17.59 AVAX, Sonic
+    3 898.6 S, Unichain 0.07021 ETH, Monad 13 137 MON, HyperEVM 1.7125 HYPE, Arc 91.91 EURC. 1inch's fee 0.30 %
+    (Gnosis 0.10 %). Arc USDC → native: refused before any call.
+  - Fusion, 500 USDC → the native coin (Arc: → EURC) at 1 % and 2 %: quoted on all ten at both, and the unsigned order
+    built on each with its extension (the chain's router as domain, its pinned settlement as receiver). On Avalanche,
+    HyperEVM, Arc and Sonic the live order and extension passed the page's `fusionProblem`, and were refused without the
+    extension or to another recipient.
+  - UniswapX: Arc 500 USDC → EURC quoted (459.60, min 457.31). Avalanche: 500 USDC → AVAX or USDT "No route with
+    sufficient liquidity"; 2 000 USDC → AVAX / WAVAX and 5 000 USDC → USDT quoted.
+  No swap with funds has been made on any of the ten chains (the package's README says the same of its own checks).
+- Tests: `orderGate.test.ts` (the extension from the plan: missing, empty, another order's, malformed, beside another
+  salt or a direct payout — refused; an Arc order against its own router and settlement, the canonical router refused
+  there, an Arc native payout refused, an Avalanche native payout accepted; a UniswapX native output on Arc refused),
+  `oneinch.test.ts` / `orders.test.ts` (the
+  fifteen chains, HyperEVM's and Arc's routers as spender and call target, the Arc scope lines, UniswapX on Avalanche and
+  Arc, the slippage line from a verbatim refusal).
+
 ## 5. Conventions
 
 - **TypeScript**: strict, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` (use `import type`). Named exports

@@ -12,9 +12,10 @@ import {stargateRegistry} from "@anywalletkit/protocol-swap2-stargate/deployment
 import {COW_DEPLOYMENTS, COW_VAULT_RELAYER, deploymentOf} from "@anywalletkit/protocol-swap2-cow";
 import {KYBER_ROUTER_V2, kyberChain} from "@anywalletkit/protocol-swap2-kyberswap/router";
 import {LAYERSWAP_DEPOSITORY, LAYERSWAP_DEPOSITORY_CHAINS} from "@anywalletkit/protocol-swap2-layerswap/config";
-import {oneInchChain, oneInchRouter} from "@anywalletkit/protocol-swap2-1inch/router";
+import {oneInchChain, oneInchNativeSwaps, oneInchRouter} from "@anywalletkit/protocol-swap2-1inch/router";
 import {FUSION_SETTLEMENTS} from "@anywalletkit/protocol-swap2-1inch/fusion-provider";
 import {UNISWAPX_REACTORS} from "@anywalletkit/protocol-swap2-uniswapx/provider";
+import {uniswapXNativeOutputRefused} from "@anywalletkit/protocol-swap2-uniswapx/orders";
 import {chainByCaip2Web} from "../catalog";
 
 /** Mobile lib/swap/providers.ts PROVIDER_NAMES, plus Curve, 0x, Across, CoW, KyberSwap, Layerswap and 1inch. */
@@ -97,13 +98,16 @@ export const zeroExServes = (chain: string): boolean => !!zeroExChain(ZEROEX_CHA
 /** KyberSwap serves this EVM network (its package's KYBER_CHAINS: 18 networks, D52). */
 export const kyberServes = (chain: string): boolean => chain.startsWith("eip155:") && !!kyberChain(Number(chain.slice("eip155:".length)));
 
-/** 1inch serves this EVM network (its package's ONEINCH_CHAINS: Ethereum, BNB Chain, Polygon, Robinhood Chain, Base; D69). */
+/**
+ * 1inch serves this EVM network (its package's ONEINCH_CHAINS: Ethereum, BNB Chain, Polygon, Robinhood Chain, Base (D69),
+ * Arbitrum, Optimism, Gnosis, Linea, Avalanche, Sonic, Unichain, Monad, HyperEVM, Arc (D71)).
+ */
 export const oneInchServes = (chain: string): boolean => chain.startsWith("eip155:") && !!oneInchChain(Number(chain.slice("eip155:".length)));
 
-/** 1inch Fusion settles on this EVM network (its package's FUSION_SETTLEMENTS: the same five chains; D70). */
+/** 1inch Fusion settles on this EVM network (its package's FUSION_SETTLEMENTS: the same fifteen chains; D70, D71). */
 export const fusionServes = (chain: string): boolean => oneInchServes(chain) && !!FUSION_SETTLEMENTS[Number(chain.slice("eip155:".length))]?.length;
 
-/** UniswapX pins a reactor on this EVM network (Ethereum, Base, Arbitrum, BNB Chain, Robinhood Chain; D70). */
+/** UniswapX pins a reactor on this EVM network (Ethereum, Base, Arbitrum, BNB Chain, Robinhood Chain; Avalanche, Arc; D70, D71). */
 export const uniswapXServes = (chain: string): boolean => chain.startsWith("eip155:") && !!UNISWAPX_REACTORS[Number(chain.slice("eip155:".length))];
 
 /**
@@ -295,6 +299,16 @@ export function venueScope(provider: string, from: ScopeSide, to: ScopeSide): st
   return TOKEN_LINES.has(usual) ? "Listed tokens only" : usual;
 }
 
+/**
+ * The 1inch and UniswapX modules take the native coin only where the token catalog lists one (D71): not on Arc, whose
+ * gas coin is USDC and whose USDC is swapped as its ERC-20 (oneInchNativeSwaps; UniswapX's own uniswapXNativeOutputRefused).
+ */
+const nativeListed = (chain: string, provider = "oneinch"): boolean => {
+  const id = Number(chain.slice("eip155:".length));
+  return provider === "uniswapx" ? !uniswapXNativeOutputRefused(id, "0x0000000000000000000000000000000000000000") : oneInchNativeSwaps(id);
+};
+const NO_NATIVE = "Not for the native coin on this network";
+
 /** A venue's scope line for the pair, by the first reason that holds (venueScope's, before an import's). */
 function usualScope(provider: string, from: ScopeSide, to: ScopeSide): string {
   const sameNet = from.caip2 === to.caip2;
@@ -321,12 +335,14 @@ function usualScope(provider: string, from: ScopeSide, to: ScopeSide): string {
       if (!sameNet) return "Same-network swaps only";
       const serves = provider === "uniswapx" ? uniswapXServes(from.caip2) : fusionServes(from.caip2);
       if (!serves) return "Not on this network";
-      return from.contract === null ? "Sells tokens only, not the native coin" : "Doesn't cover this pair";
+      if (from.contract === null) return "Sells tokens only, not the native coin";
+      return to.contract === null && !nativeListed(from.caip2, provider) ? NO_NATIVE : "Doesn't cover this pair";
     }
     case "oneinch":
-      // Same network only, on its 5 chains (D69).
+      // Same network only, on its 15 chains (D69, D71).
       if (!sameNet) return "Same-network swaps only";
-      return oneInchServes(from.caip2) ? "Doesn't cover this pair" : "Not on this network";
+      if (!oneInchServes(from.caip2)) return "Not on this network";
+      return (from.contract === null || to.contract === null) && !nativeListed(from.caip2) ? NO_NATIVE : "Doesn't cover this pair";
     case "kyberswap":
       // Same network only, on its 18 chains; native ⇄ wrapped is the Wrap venue's.
       if (!sameNet) return "Same-network swaps only";

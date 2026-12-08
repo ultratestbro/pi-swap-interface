@@ -4,7 +4,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {encodeFunctionData} from "viem";
 import type {CrossChainProvider, QuoteParams} from "@anywalletkit/protocol-swap2-core/types";
-import {ONEINCH_NATIVE, ONEINCH_ROUTER_ABI, ONEINCH_ROUTER_ROBINHOOD, ONEINCH_ROUTER_V6} from "@anywalletkit/protocol-swap2-1inch/router";
+import {ONEINCH_CHAINS, ONEINCH_NATIVE, ONEINCH_ROUTER_ABI, ONEINCH_ROUTER_ARC, ONEINCH_ROUTER_HYPEREVM, ONEINCH_ROUTER_ROBINHOOD, ONEINCH_ROUTER_V6} from "@anywalletkit/protocol-swap2-1inch/router";
 import {DEFAULT_RUNTIME_CONFIG} from "../../../src/config";
 import {venueRule} from "../../../src/execute/pins";
 import {buildProviders, PROXY_KEY_PLACEHOLDER, STANDARD_ONLY_PROVIDERS} from "../../../src/swap/providers";
@@ -131,16 +131,23 @@ describe("1inch Classic through cp0x's slot (D69)", () => {
     expect(refusals.length).toBeGreaterThan(0);
   });
 
-  it("is never asked between networks or off its five chains", () => {
+  it("is never asked between networks or off its fifteen chains (D71: ten more since 0.3.0)", () => {
     const p = oneinch();
     expect(p.supportsRoute({chain: "eip155:8453", token: USDC}, {chain: "eip155:42161", token: "ETH"})).toBe(false);
-    expect(p.supportsRoute({chain: "eip155:42161", token: "USDC"}, {chain: "eip155:42161", token: "ETH"})).toBe(false);
+    expect(p.supportsRoute({chain: "eip155:324", token: "USDC"}, {chain: "eip155:324", token: "ETH"})).toBe(false);
     expect(p.supportsRoute({chain: "eip155:8453", token: USDC}, {chain: "eip155:8453", token: "ETH"})).toBe(true);
-    expect(["eip155:1", "eip155:56", "eip155:137", "eip155:4663", "eip155:8453"].every(oneInchServes)).toBe(true);
-    expect(oneInchServes("eip155:42161")).toBe(false);
-    const side = (caip2: string) => ({caip2, family: "evm", symbol: "USDC"});
+    expect(p.supportsRoute({chain: "eip155:43114", token: "USDC"}, {chain: "eip155:43114", token: "AVAX"})).toBe(true);
+    const chains = [1, 56, 137, 4663, 8453, 42161, 10, 100, 59144, 43114, 146, 130, 143, 999, 5042];
+    expect(Object.keys(ONEINCH_CHAINS).map(Number).sort((a, b) => a - b)).toEqual([...chains].sort((a, b) => a - b));
+    expect(chains.map((c) => `eip155:${c}`).every(oneInchServes)).toBe(true);
+    expect(oneInchServes("eip155:324")).toBe(false);
+    const side = (caip2: string, contract?: string | null) => ({caip2, family: "evm", symbol: "USDC", contract});
     expect(venueScope("oneinch", side("eip155:8453"), side("eip155:1"))).toBe("Same-network swaps only");
-    expect(venueScope("oneinch", side("eip155:42161"), side("eip155:42161"))).toBe("Not on this network");
+    expect(venueScope("oneinch", side("eip155:324"), side("eip155:324"))).toBe("Not on this network");
+    // Arc (D71): no native coin in the catalog (gas is USDC, swapped as its ERC-20), so the module refuses it either way.
+    expect(venueScope("oneinch", side("eip155:5042", null), side("eip155:5042", USDC))).toBe("Not for the native coin on this network");
+    expect(venueScope("oneinch", side("eip155:5042", USDC), side("eip155:5042", null))).toBe("Not for the native coin on this network");
+    expect(venueScope("oneinch", side("eip155:146", null), side("eip155:146", USDC))).toBe("Doesn't cover this pair");
   });
 
   it("the gate trusts only the chain's pinned router, as call target and spender; the review names it before the live plan", () => {
@@ -150,10 +157,16 @@ describe("1inch Classic through cp0x's slot (D69)", () => {
     expect(rule.pins.callTargets("eip155:8453")).toEqual([ONEINCH_ROUTER_V6]);
     expect(rule.pins.spenders("eip155:8453")).toEqual([ONEINCH_ROUTER_V6]);
     expect(rule.pins.callTargets("eip155:4663")).toEqual([ONEINCH_ROUTER_ROBINHOOD]);
-    expect(rule.pins.callTargets("eip155:42161")).toEqual([]);
+    expect(rule.pins.callTargets("eip155:324")).toEqual([]);
+    // D71: HyperEVM and Arc have their own router builds; the other new chains the canonical address.
+    expect(rule.pins.callTargets("eip155:999")).toEqual([ONEINCH_ROUTER_HYPEREVM]);
+    expect(rule.pins.spenders("eip155:5042")).toEqual([ONEINCH_ROUTER_ARC]);
+    expect(rule.pins.callTargets("eip155:43114")).toEqual([ONEINCH_ROUTER_V6]);
     expect(rule.permit2).toBeUndefined();
     expect(orderSpender("oneinch", "eip155:8453")).toBe(ONEINCH_ROUTER_V6);
     expect(orderSpender("oneinch", "eip155:4663")).toBe(ONEINCH_ROUTER_ROBINHOOD);
-    expect(orderSpender("oneinch", "eip155:42161")).toBeNull();
+    expect(orderSpender("oneinch", "eip155:999")).toBe(ONEINCH_ROUTER_HYPEREVM);
+    expect(orderSpender("oneinch", "eip155:5042")).toBe(ONEINCH_ROUTER_ARC);
+    expect(orderSpender("oneinch", "eip155:324")).toBeNull();
   });
 });

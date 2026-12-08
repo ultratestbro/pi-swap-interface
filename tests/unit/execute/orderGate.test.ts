@@ -99,6 +99,12 @@ describe("UniswapX (D70): a Permit2 witness order held to the review", () => {
     expect(venueRule("uniswapx")).toEqual({kind: "uniswapx"});
   });
 
+  it("D71: never a native-coin output on Arc (its coin counts 18 decimals natively, 6 as the ERC-20)", () => {
+    const ARC = "eip155:5042";
+    const r = review("uniswapx", {fromChain: ARC, destChain: ARC, fromContract: "0x3600000000000000000000000000000000000000", destToken: ZERO});
+    expect(uniswapXProblem(plan("uniswapx", uxOrder(), PERMIT2_ADDRESS, {fromChain: ARC, destChain: ARC, destToken: ZERO}), r, NOW_MS)).toMatch(/native coin UniswapX doesn't pay/);
+  });
+
   it.each([
     ["another reactor", {reactor: EVIL}, /contract the app doesn't trust|not the reviewed swap/],
     ["another swapper", {swapper: EVIL}, /not the reviewed swap/],
@@ -180,7 +186,9 @@ function fusion(
 }
 
 /** An order and its extension exactly as the module builds them from a quote (1inch's SDK `createFusionOrder`). */
-function built(over: {unwrap?: boolean; fee?: boolean} = {}) {
+function built(over: {unwrap?: boolean; fee?: boolean; chainId?: number; sell?: string; buy?: string} = {}) {
+  const chainId = over.chainId ?? 8453;
+  const router = ONEINCH_CHAINS[chainId]!.router.toLowerCase();
   const preset = {
     auctionDuration: 180,
     startAuctionIn: 12,
@@ -196,15 +204,15 @@ function built(over: {unwrap?: boolean; fee?: boolean} = {}) {
   const {order, extension} = buildFusionOrder({
     maker: ME,
     receiver: ME,
-    makerAsset: USDC,
-    takerAsset: over.unwrap ? ONEINCH_CHAINS[8453]!.wrappedNative : WETH,
+    makerAsset: over.sell ?? USDC,
+    takerAsset: over.unwrap ? ONEINCH_CHAINS[chainId]!.wrappedNative : (over.buy ?? WETH),
     unwrapWeth: over.unwrap ?? false,
     makingAmount: AMOUNT,
     quote: {
       quoteId: "q-1",
       toTokenAmount: preset.auctionStartAmount,
       marketAmount: preset.auctionStartAmount,
-      settlementAddress: SETTLEMENT,
+      settlementAddress: FUSION_SETTLEMENTS[chainId]![0]!,
       whitelist: ["0x00000000000000000000000000000000000000a1"],
       presets: {fast: preset},
       recommended_preset: "fast",
@@ -215,26 +223,50 @@ function built(over: {unwrap?: boolean; fee?: boolean} = {}) {
     saltBase: 7n,
     nonce: 0n,
   });
-  return {typedData: JSON.stringify(fusionTypedData(8453, ROUTER, order)), extension, order};
+  return {typedData: JSON.stringify(fusionTypedData(chainId, router, order)), extension, order, router};
 }
 
+/** The plan the engine builds from the module's order: the typed data, and its extension beside it (swap2-core 0.21, D71). */
+const carried = (typedData: string, orderExtension?: string): Partial<Swap2ExecutionPlan> => ({
+  source: {kind: "typed-order", typedData, ...(orderExtension !== undefined ? {orderExtension} : {})},
+});
+
 describe("1inch Fusion (D70): a Limit Order Protocol order held to the review", () => {
-  it("accepts the order the module built, with its own extension (who the settlement pays), approved to the router", () => {
+  it("accepts the order the module built, with its own extension (who the settlement pays) on the plan, approved to the router", () => {
     const b = built();
-    const known = (td: string) => (td === b.typedData ? b.extension : undefined);
     const r = review("oneinch_fusion", {minOut: b.order.takingAmount});
-    expect(fusionProblem(plan("oneinch_fusion", b.typedData, ROUTER), r, NOW_MS, known)).toBeNull();
+    expect(fusionProblem(plan("oneinch_fusion", b.typedData, ROUTER, carried(b.typedData, b.extension)), r, NOW_MS)).toBeNull();
     expect(venueRule("oneinch_fusion")).toEqual({kind: "fusion"});
   });
 
-  it("refuses an order whose extension this page didn't build, or one that isn't the order's own (the salt commits to it)", () => {
+  it("refuses a plan without the order's extension, or with one that isn't the order's own (the salt commits to it)", () => {
     const b = built();
     const other = built({fee: false});
     const r = review("oneinch_fusion", {minOut: b.order.takingAmount});
-    expect(fusionProblem(plan("oneinch_fusion", b.typedData, ROUTER), r, NOW_MS, () => undefined)).toMatch(/aren't known to this page/);
-    expect(fusionProblem(plan("oneinch_fusion", b.typedData, ROUTER), r, NOW_MS, () => other.extension)).toMatch(/not the reviewed swap/);
+    expect(fusionProblem(plan("oneinch_fusion", b.typedData, ROUTER, carried(b.typedData)), r, NOW_MS)).toMatch(/aren't known to this page/);
+    expect(fusionProblem(plan("oneinch_fusion", b.typedData, ROUTER, carried(b.typedData, "")), r, NOW_MS)).toMatch(/aren't known to this page/);
+    expect(fusionProblem(plan("oneinch_fusion", b.typedData, ROUTER, carried(b.typedData, other.extension)), r, NOW_MS)).toMatch(/not the reviewed swap/);
+    expect(fusionProblem(plan("oneinch_fusion", b.typedData, ROUTER, carried(b.typedData, "0x1234")), r, NOW_MS)).toMatch(/not the reviewed swap/);
     // Paid to someone else behind the settlement: the extension's receiver is held to the reviewed recipient.
-    expect(fusionProblem(plan("oneinch_fusion", b.typedData, ROUTER), {...r, recipient: EVIL}, NOW_MS, () => b.extension)).toMatch(/not the reviewed swap|pays someone else/);
+    expect(fusionProblem(plan("oneinch_fusion", b.typedData, ROUTER, carried(b.typedData, b.extension)), {...r, recipient: EVIL}, NOW_MS)).toMatch(
+      /not the reviewed swap|pays someone else/,
+    );
+  });
+
+  it("refuses the order's own extension beside a typed data that isn't that order (another salt, or paid directly)", () => {
+    const b = built();
+    const r = review("oneinch_fusion", {minOut: b.order.takingAmount});
+    const tamper = (f: (m: Record<string, unknown>) => void) => {
+      const td = JSON.parse(b.typedData) as {message: Record<string, unknown>};
+      f(td.message);
+      return JSON.stringify(td);
+    };
+    for (const td of [
+      tamper((m) => (m.salt = (BigInt(m.salt as string) + 1n).toString())),
+      tamper((m) => (m.receiver = ME)),
+    ]) {
+      expect(fusionProblem(plan("oneinch_fusion", td, ROUTER, carried(td, b.extension)), r, NOW_MS)).toMatch(/not the reviewed swap/);
+    }
   });
 
   it.each([
@@ -256,11 +288,41 @@ describe("1inch Fusion (D70): a Limit Order Protocol order held to the review", 
     const wrapped = ONEINCH_CHAINS[8453]!.wrappedNative;
     for (const fee of [true, false]) {
       const b = built({unwrap: true, fee});
-      const known = (td: string) => (td === b.typedData ? b.extension : undefined);
-      expect(fusionProblem(plan("oneinch_fusion", b.typedData, ROUTER, {destToken: ZERO}), {...native, minOut: b.order.takingAmount}, NOW_MS, known), `fee ${fee}`).toBeNull();
+      expect(fusionProblem(plan("oneinch_fusion", b.typedData, ROUTER, {destToken: ZERO, ...carried(b.typedData, b.extension)}), {...native, minOut: b.order.takingAmount}, NOW_MS), `fee ${fee}`).toBeNull();
     }
     expect(fusionProblem(plan("oneinch_fusion", fusion({takerAsset: wrapped, receiver: SETTLEMENT}), ROUTER), native, NOW_MS)).toMatch(/doesn't pay the native coin/);
     expect(fusionProblem(plan("oneinch_fusion", fusion({unwrap: true}), ROUTER), review("oneinch_fusion"), NOW_MS)).toMatch(/unwraps a token/);
+  });
+
+  it("D71: an order on a new chain is held to that chain's pins (its own router and settlement on HyperEVM and Arc)", () => {
+    const ARC = "eip155:5042";
+    const ARC_USDC = "0x3600000000000000000000000000000000000000";
+    const ARC_TOKEN = "0x00000000000000000000000000000000000000e1";
+    const onArc = {fromChain: ARC, destChain: ARC};
+    const arcReview = (over: Partial<ReviewedSwap> = {}) => review("oneinch_fusion", {fromChain: ARC, destChain: ARC, fromContract: ARC_USDC, destToken: ARC_TOKEN, ...over});
+    const b = built({chainId: 5042, sell: ARC_USDC, buy: ARC_TOKEN});
+    const p = (typedData: string, spender: string, over: Partial<Swap2ExecutionPlan> = {}) =>
+      plan("oneinch_fusion", typedData, spender, {...onArc, destToken: ARC_TOKEN, approvals: [{token: ARC_USDC, spender, amount: AMOUNT}], ...over});
+    expect(fusionProblem(p(b.typedData, b.router, carried(b.typedData, b.extension)), arcReview({minOut: b.order.takingAmount}), NOW_MS)).toBeNull();
+    // The canonical router (Base's build) is no contract the app trusts on Arc, as spender or as the order's domain.
+    expect(fusionProblem(p(b.typedData, ROUTER, carried(b.typedData, b.extension)), arcReview({minOut: b.order.takingAmount}), NOW_MS)).toMatch(/approval for a contract/);
+    const base = built({sell: ARC_USDC, buy: ARC_TOKEN});
+    expect(fusionProblem(p(base.typedData, b.router, carried(base.typedData, base.extension)), arcReview({minOut: base.order.takingAmount}), NOW_MS)).toMatch(/contract the app doesn't trust/);
+    // A "native" payout on Arc would be WUSDC unwrapped into the 18-decimal gas coin: never, the catalog lists none.
+    const native = built({chainId: 5042, sell: ARC_USDC, unwrap: true});
+    expect(fusionProblem(p(native.typedData, native.router, {destToken: ZERO, ...carried(native.typedData, native.extension)}), arcReview({destToken: ZERO, minOut: native.order.takingAmount}), NOW_MS)).toMatch(
+      /native coin this network's 1inch doesn't trade/,
+    );
+    // Avalanche: canonical router, its own wrapped coin for a native payout, which is allowed there.
+    const AVAX = "eip155:43114";
+    const avax = built({chainId: 43114, unwrap: true});
+    expect(
+      fusionProblem(
+        plan("oneinch_fusion", avax.typedData, avax.router, {fromChain: AVAX, destChain: AVAX, destToken: ZERO, ...carried(avax.typedData, avax.extension)}),
+        review("oneinch_fusion", {fromChain: AVAX, destChain: AVAX, destToken: ZERO, minOut: avax.order.takingAmount}),
+        NOW_MS,
+      ),
+    ).toBeNull();
   });
 
   it("takes only the maker traits the module sets: the settlement always runs, no Permit2, pre-interaction or allowed sender", () => {

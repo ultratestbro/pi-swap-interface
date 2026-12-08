@@ -222,8 +222,9 @@ const RULES: readonly Rule[] = [
     short: "Doesn't take a token that taxes transfers",
     detail: "The token you'd receive takes a fee on every transfer, so the amount 0x guarantees wouldn't arrive — it's left out.",
   },
-  // 1inch Fusion (D70): its auction ends a set margin under the quote (live ~0.5 %), so it quotes only under a max
-  // slippage at least that wide (protocol-swap2-1inch 0.1.0 fusion-provider).
+  // 1inch Fusion (D70): its auction ends a margin under the quote, so it quotes only under a max slippage at least that
+  // wide. The margin differs by chain and size (live 2026-12-08, 100 USDC, the quoter's own preset: 0.49 % Sonic,
+  // 0.50 % Arc, 0.68 % Avalanche, D71), so it is read from the refusal (protocol-swap2-1inch 0.3.0 fusion-provider).
   {
     provider: "oneinch_fusion",
     category: "amount",
