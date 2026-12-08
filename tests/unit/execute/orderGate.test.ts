@@ -186,7 +186,7 @@ function fusion(
 }
 
 /** An order and its extension exactly as the module builds them from a quote (1inch's SDK `createFusionOrder`). */
-function built(over: {unwrap?: boolean; fee?: boolean; chainId?: number; sell?: string; buy?: string} = {}) {
+function built(over: {unwrap?: boolean; fee?: boolean; chainId?: number; sell?: string; buy?: string; settlement?: string} = {}) {
   const chainId = over.chainId ?? 8453;
   const router = ONEINCH_CHAINS[chainId]!.router.toLowerCase();
   const preset = {
@@ -212,7 +212,7 @@ function built(over: {unwrap?: boolean; fee?: boolean; chainId?: number; sell?: 
       quoteId: "q-1",
       toTokenAmount: preset.auctionStartAmount,
       marketAmount: preset.auctionStartAmount,
-      settlementAddress: FUSION_SETTLEMENTS[chainId]![0]!,
+      settlementAddress: over.settlement ?? FUSION_SETTLEMENTS[chainId]![0]!,
       whitelist: ["0x00000000000000000000000000000000000000a1"],
       presets: {fast: preset},
       recommended_preset: "fast",
@@ -313,6 +313,21 @@ describe("1inch Fusion (D70): a Limit Order Protocol order held to the review", 
     expect(fusionProblem(p(native.typedData, native.router, {destToken: ZERO, ...carried(native.typedData, native.extension)}), arcReview({destToken: ZERO, minOut: native.order.takingAmount}), NOW_MS)).toMatch(
       /native coin this network's 1inch doesn't trade/,
     );
+    // HyperEVM: its own router build (0x5281…) and the 0x6549… settlement; a native HYPE payout is WHYPE unwrapped.
+    const HYPER = "eip155:999";
+    const HYPER_USDC = "0xb88339CB7199b77E23DB6E890353E22632Ba630f";
+    expect(FUSION_SETTLEMENTS[999]).toEqual(["0x65497E56Cf49c51f1c1d54dc9005a7b38B98B30F"]);
+    const hype = built({chainId: 999, sell: HYPER_USDC, unwrap: true});
+    expect(JSON.parse(hype.typedData).message.receiver.toLowerCase()).toBe(FUSION_SETTLEMENTS[999]![0]!.toLowerCase());
+    const onHyper = (typedData: string, spender: string, ext: string) =>
+      plan("oneinch_fusion", typedData, spender, {fromChain: HYPER, destChain: HYPER, destToken: ZERO, approvals: [{token: HYPER_USDC, spender, amount: AMOUNT}], ...carried(typedData, ext)});
+    const hyperReview = review("oneinch_fusion", {fromChain: HYPER, destChain: HYPER, fromContract: HYPER_USDC, destToken: ZERO, minOut: hype.order.takingAmount});
+    expect(hype.router).toBe(ONEINCH_CHAINS[999]!.router.toLowerCase());
+    expect(fusionProblem(onHyper(hype.typedData, hype.router, hype.extension), hyperReview, NOW_MS)).toBeNull();
+    // The canonical router is no contract on HyperEVM; Base's settlement (0x2Ad5…) isn't HyperEVM's.
+    expect(fusionProblem(onHyper(hype.typedData, ROUTER, hype.extension), hyperReview, NOW_MS)).toMatch(/approval for a contract/);
+    const viaBase = built({chainId: 999, sell: HYPER_USDC, unwrap: true, settlement: FUSION_SETTLEMENTS[8453]![0]!});
+    expect(fusionProblem(onHyper(viaBase.typedData, hype.router, viaBase.extension), {...hyperReview, minOut: viaBase.order.takingAmount}, NOW_MS)).toMatch(/pays someone else/);
     // Avalanche: canonical router, its own wrapped coin for a native payout, which is allowed there.
     const AVAX = "eip155:43114";
     const avax = built({chainId: 43114, unwrap: true});

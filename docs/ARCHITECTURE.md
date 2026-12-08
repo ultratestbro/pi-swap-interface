@@ -2355,7 +2355,10 @@ the owner chose the whole set of the 2026-12-07 evening release and every new ch
   No swap with funds has been made on any of the ten chains (the package's README says the same of its own checks).
 - Tests: `orderGate.test.ts` (the extension from the plan: missing, empty, another order's, malformed, beside another
   salt or a direct payout — refused; an Arc order against its own router and settlement, the canonical router refused
-  there, an Arc native payout refused, an Avalanche native payout accepted; a UniswapX native output on Arc refused),
+  there, an Arc native payout refused, a HyperEVM order on its own router and 0x6549… settlement accepted and one
+  naming Base's settlement refused, an Avalanche native payout accepted; a UniswapX native output on Arc refused),
+  `fusionPlan.test.ts` (the page's Fusion provider through the swap2 engine: the plan's `orderExtension` is exactly the
+  provider's build, and `fusionProblem` passes that plan — fails if core stops carrying it),
   `oneinch.test.ts` / `orders.test.ts` (the
   fifteen chains, HyperEVM's and Arc's routers as spender and call target, the Arc scope lines, UniswapX on Avalanche and
   Arc, the slippage line from a verbatim refusal).
