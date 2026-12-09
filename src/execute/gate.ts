@@ -39,6 +39,8 @@ import {ONEINCH_CHAINS, oneInchNativeSwaps} from "@anywalletkit/protocol-swap2-1
 import {checkUniswapXOrder, uniswapXNativeOutputRefused, uniswapXOrderFromTypedData} from "@anywalletkit/protocol-swap2-uniswapx/orders";
 import {UNISWAPX_COSIGNERS, UNISWAPX_REACTORS, uniswapXPermit2OrderSpenders} from "@anywalletkit/protocol-swap2-uniswapx/provider";
 import {COW_DEPLOYMENTS, decodeEthFlowCall, deploymentOf} from "@anywalletkit/protocol-swap2-cow";
+import {nordsternChain} from "@anywalletkit/protocol-swap2-nordstern/pins";
+import {checkNordsternTransaction, nordsternRefusalText} from "@anywalletkit/protocol-swap2-nordstern/router";
 import type {ChainFamily} from "../contracts/domain";
 import type {ReviewedSwap} from "../contracts/execution";
 import {checkTonPlan, type TonBodyCheck} from "./tonPlan";
@@ -460,7 +462,8 @@ export function checkPlan(plan: Swap2ExecutionPlan, r: ReviewedSwap): string | n
 /**
  * How a venue's EVM source may look, beyond checkPlan (engine.md §7.3, defence in depth):
  * - `pins`: the contracts its calldata may call and the spenders it may approve, from the provider package itself;
- *   such a venue always sends calldata, so a bare transfer is refused too. `permit2`: it may ask for a Permit2
+ *   such a venue always sends calldata, so a bare transfer is refused too. `check`: the venue's own reader of the
+ *   call, held to the review once the pins passed (Nordstern's packed header, D72). `permit2`: it may ask for a Permit2
  *   signature transfer (0x, D38) — held by permit2Problem to Permit2's own PermitTransferFrom for exactly this swap,
  *   its deadline no further than `maxSeconds` away (the package's own bound); a venue without it never gets one;
  * - `deposit`: it only pays a deposit address (NEAR Intents) — a bare value send or the engine's exact ERC-20
@@ -469,7 +472,7 @@ export function checkPlan(plan: Swap2ExecutionPlan, r: ReviewedSwap): string | n
  *   (gpv2Problem), the canonical vault relayer as the only spender, by approval or by EIP-2612 permit.
  */
 export type VenueRule =
-  | {kind: "pins"; pins: Pick<RemotePins, "callTargets" | "spenders">; permit2?: {maxSeconds: number}}
+  | {kind: "pins"; pins: Pick<RemotePins, "callTargets" | "spenders">; permit2?: {maxSeconds: number}; check?: (plan: Swap2ExecutionPlan, r: ReviewedSwap) => string | null}
   | {kind: "deposit"}
   | {kind: "gpv2"}
   /** UniswapX (D70): a Permit2 witness order to a pinned reactor; approvals to Permit2 only. */
@@ -642,7 +645,7 @@ export function checkPlanBrowser(plan: Swap2ExecutionPlan, r: ReviewedSwap, venu
     }
     // A Permit2 venue signs nothing typed but its permit (checked above): no gasless order.
     if (venue.permit2 && s.kind === "typed-order") return "an order signature this venue never asks for";
-    return null;
+    return venue.check ? venue.check(plan, r) : null;
   }
   if (venue?.kind === "deposit") {
     if (plan.approvals.length) return "an approval this venue never needs";
@@ -656,6 +659,47 @@ export function checkPlanBrowser(plan: Swap2ExecutionPlan, r: ReviewedSwap, venu
   }
   if (s.kind === "call" && s.data !== undefined) return `a contract call from a venue the app has no pins for (${plan.provider})`;
   if (s.kind === "typed-order") return `an order signature from a venue the app has no pins for (${plan.provider})`;
+  return null;
+}
+
+/**
+ * A Nordstern plan beyond checkPlan and its pins (D72), or null: one network, one `IceCreamSwap()` call to the chain's
+ * pinned router (from the package, never the API's word) and nothing typed or permitted; a token sale's approvals to
+ * that router only (exactly the input or 0, checkPlan), a native sale none. Then the module's own reader of the packed
+ * calldata header, `checkNordsternTransaction`, against the REVIEW — not the quote it came with: the reviewed input
+ * token (the zero address for the native coin) and amount, the reviewed output token and recipient, a guarantee at or
+ * above the reviewed minimum and exactly the plan's own `minDestAmount`, a value that is the input (native) or zero,
+ * an executor that is not the router, a token of the swap or the recipient. No chain read here: the router's code hash,
+ * the executor's code and the simulation are the module's, at the quote and again right before signing
+ * (preflightDeposit), which the engine runs after this gate.
+ */
+export function nordsternProblem(plan: Swap2ExecutionPlan, r: ReviewedSwap): string | null {
+  const id = evmChainId(plan.fromChain);
+  const pin = id === null ? undefined : nordsternChain(id);
+  if (id === null || !pin) return "a Nordstern swap on a network the app doesn't take one on";
+  if (plan.destChain !== plan.fromChain || r.destChain !== r.fromChain) return "a Nordstern swap to another network";
+  const s = plan.source;
+  if (s.kind !== "call" || s.data === undefined) return "a payment Nordstern never makes";
+  if (s.permit2Transfer !== undefined || plan.permits?.length) return "a signature Nordstern never asks for";
+  for (const a of plan.approvals) if (!same(a.spender, pin.router)) return "an approval for a contract the app doesn't trust";
+  if (!r.fromContract && plan.approvals.length) return "an approval on a native-coin sale";
+  try {
+    checkNordsternTransaction(
+      {to: s.to, value: s.value, data: s.data},
+      {
+        chainId: id,
+        tokenIn: r.fromContract ?? ZERO,
+        tokenOut: r.destToken,
+        amountIn: r.amountIn,
+        recipient: r.recipient,
+        slippageMinimum: r.minOut,
+        floor: r.minOut,
+        minToAmount: plan.minDestAmount,
+      },
+    );
+  } catch (e) {
+    return `the swap is not the reviewed one (${nordsternRefusalText(e)})`;
+  }
   return null;
 }
 

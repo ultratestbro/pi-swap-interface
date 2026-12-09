@@ -21,6 +21,8 @@
  *   1inch API takes no call without one, and it can't ship in a page. Every check runs here.
  * - layerswap (D64) in every mode, keyless and straight from this browser to Layerswap's API (it answers any origin);
  *   its sources are EVM (the pinned Depository), Solana and TON only — Tron and Bitcoin stay off until a funded run.
+ * - nordstern (D72) in every mode, keyless and straight from this browser to Nordstern's API (`Access-Control-Allow-
+ *   Origin: *`, checked from a browser 2026-12-09); never through cp0x's proxy. Every check runs here.
  * Allowlists (LI.FI targets, THORChain routers, Omniston contracts) are code
  * here or in the SDK, never config.
  */
@@ -53,6 +55,8 @@ import {ONEINCH_CHAINS} from "@anywalletkit/protocol-swap2-1inch/router";
 import {oneInchFusionProvider} from "@anywalletkit/protocol-swap2-1inch/fusion-provider";
 import {uniswapXProvider} from "@anywalletkit/protocol-swap2-uniswapx/provider";
 import {layerswapProvider} from "@anywalletkit/protocol-swap2-layerswap/provider";
+import {nordsternProvider} from "@anywalletkit/protocol-swap2-nordstern/provider";
+import {NORDSTERN_CHAINS} from "@anywalletkit/protocol-swap2-nordstern/pins";
 import {LAYERSWAP_DEPOSITORY} from "@anywalletkit/protocol-swap2-layerswap/config";
 import {COW_DEPLOYMENTS} from "@anywalletkit/protocol-swap2-cow";
 import {ACROSS_CHAINS} from "@anywalletkit/protocol-swap2-across/config";
@@ -78,6 +82,7 @@ export const DEFAULT_ON_PROVIDERS: readonly ProviderName[] = [
   "wrap",
   "cow",
   "kyberswap",
+  "nordstern",
   "usdt0",
   "stargate",
   "cctp",
@@ -179,6 +184,16 @@ function layerswapFromServed(p: CrossChainProvider): CrossChainProvider {
   });
 }
 
+/**
+ * Nordstern held to an exact approval of the input, revoked when unspent, whatever the Approvals settings (D72). The
+ * module allows reuse (`exactAllowanceOnly` false: its router has no owner and pulls from the sender alone), but the
+ * route program it runs is a closed executor the API names per quote, and no audit is published: this page leaves no
+ * allowance on its router. Every other member is the module's (delegate).
+ */
+export function nordsternExactOnly(p: CrossChainProvider): CrossChainProvider {
+  return delegate(p, {exactAllowanceOnly: () => true});
+}
+
 /** That one URL → its chain's whole runtime list, for rpcFailoverFetch. */
 const failoverLists = (rpc: RuntimeConfig["evmRpc"], first: Record<string, string>): Record<string, readonly string[]> =>
   Object.fromEntries(Object.entries(first).map(([c, url]) => [url, rpc[Number(c.slice("eip155:".length))] ?? [url]]));
@@ -264,6 +279,19 @@ export function buildProviders(
     } else if (extras.kyberswapDirect) {
       out.push(coolDownOnRateLimit(kyberswapProvider({rpcUrls: evm, clientId: KYBER_CLIENT_ID})));
     }
+  }
+  // Nordstern (D72): same-network exact-input swaps on the 26 chains its package pins (NORDSTERN_CHAINS), settled
+  // through the chain's ownerless router. Keyless, straight from this browser in every mode (its API answers any origin;
+  // a page can't set the Referer it asks for, so the browser's Origin names this site). The module's LOCAL provider
+  // runs here, so every check runs on this device: the answer must echo the request and carry no fee field, its
+  // minimum within the asked slippage; a live quote's packed calldata header is decoded and held to the request
+  // (pinned router, IceCreamSwap(), amount, tokens, recipient, minimum, value), the router's code hash and the
+  // executor's code read over the page's RPCs, the swap simulated before anything is approved and again right before
+  // signing (preflightDeposit); gas the account's own estimate, the API's figure a floor. An exact approval to the
+  // router, revoked when unspent (nordsternExactOnly). A 429 cools it down.
+  if (on.nordstern) {
+    const rpcUrls = Object.fromEntries(Object.keys(NORDSTERN_CHAINS).flatMap((id) => (evm[Number(id)]?.length ? [[Number(id), [...evm[Number(id)]!]]] : [])));
+    out.push(nordsternExactOnly(coolDownOnRateLimit(nordsternProvider({enabled: true, rpcUrls}))));
   }
   // The Legacy Mesh into TON and Tron (Ethereum USDT, Arbitrum USDT0) is named here, not left to the SDK's default
   // (TON only). Tron's LayerZero fee is above the engine's native-fee cap: execute.ts nativeFeeCeiling raises it for

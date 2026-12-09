@@ -2363,6 +2363,76 @@ the owner chose the whole set of the 2026-12-07 evening release and every new ch
   fifteen chains, HyperEVM's and Arc's routers as spender and call target, the Arc scope lines, UniswapX on Avalanche and
   Arc, the slippage line from a verbatim refusal).
 
+**D72 — Nordstern: same-network swaps on 26 chains, keyless, straight from the browser, on by default (owner,
+2026-12-09).** Any Wallet Kit's release of 2026-12-09 adds protocol-swap2-nordstern 0.1.0 (the owner verified the
+tarball, its provenance and commit 25d307bc). It needs that release's set: core 0.12.0 (a new `prediction` protocol
+type, nothing existing changes), protocol-swap2-core 0.21.1, router 0.9.5, wrap 0.5.5, wallet-evm 0.9.2, wallet-solana
+0.6.6, approvals-evm 0.6.4 and every other swap2 module one patch up — only their core pins moved (one commit before
+this one; one copy of core, swap2-core and wrap in the lockfile).
+- **What it is.** Exact-input swaps within one network on the 26 chains the package pins (Ethereum, Base, Arbitrum,
+  Optimism, BNB Chain, Polygon, Avalanche, Linea, Scroll, Gnosis, Unichain, Sonic, Berachain, Mantle, Celo, HyperEVM,
+  Monad, Plasma, World Chain, Sei, Ink, Morph, Katana, Flare, Robinhood Chain, Elysium — all in the web catalog),
+  routed by Nordstern's keyless API (`GET /aggregator/{chainId}`) and settled through its router: one contract per
+  chain, ownerless, 60 lines, pinned by address and runtime-code hash; it pulls the input from the sender only and
+  reverts unless the recipient's output balance grew by the calldata's minimum. No integrator fee is asked or accepted
+  (an answer with any fee field is refused); Nordstern keeps a fill above its quote, so a row never shows more than the
+  quote.
+- **Every mode, direct.** `api.nordstern.finance` answers `Access-Control-Allow-Origin: *` — checked from Chromium
+  (Playwright) with swap.cp0x.com, 127.0.0.1 and an unrelated origin as the page's origin: every quote came back.
+  So Standard, Public and Custom all ask it from the browser; never through cp0x's proxy, no key, no cp0x-api change.
+  A page cannot send the `Referer` its docs ask for (the browser sends the Origin). A 429 cools it down.
+- **Checks (the module's, on this device).** Every answer echoes the request's tokens and amount, carries no fee field,
+  a positive output and a minimum within the asked slippage and at or above the caller's floor. A live quote's packed
+  `IceCreamSwap()` header is decoded and held to the request (pinned router, selector, amount, tokens, recipient,
+  minimum = the answer's, value; the executor not the router, a token or the recipient), the router's code hash and the
+  executor's code are read over the page's RPCs, and the swap is simulated before anything is approved (native in:
+  `eth_call` with the sender funded; token in: `eth_simulateV1` with an exact approval, or skipped without the input)
+  and again right before signing at the latest block with the wallet's own balance (`preflightDeposit`). Gas: the
+  account's own estimate, the API's figure a floor.
+- **Gate** (pins.ts `{kind: "pins", pins: nordsternPins, check: nordsternProblem}`): the chain's router from the package
+  as the one call target and spender; then `nordsternProblem` (gate.ts) runs the module's `checkNordsternTransaction`
+  on the plan's call against the REVIEW — reviewed token and amount in, reviewed token out and recipient, a guarantee
+  at or above the reviewed minimum and exactly the plan's `minDestAmount`, value = input (native) or 0 — and refuses any
+  typed order, permit or Permit2 transfer, a non-router approval, an approval on a native sale and a network without a
+  pin. New: a `pins` rule may carry `check`, the venue's own reader of its call, run after the pins pass. No chain read
+  in the gate: the code hash and simulation are the module's (at the quote and in `preflightDeposit`, after the gate).
+- **Approvals.** The module allows reuse (`exactAllowanceOnly` false: the router is ownerless and pulls from the sender
+  alone), but the route program runs in a closed executor the API names per quote and nothing is audited: the page
+  wraps it (`nordsternExactOnly`) so every token sale approves exactly the input to the router, revoked when unspent,
+  whatever the Approvals settings; it is not in APPROVAL_REUSE_VENUES. The Approvals section names an allowance on a
+  pinned router "verified" on its own chain only (Robinhood Chain's router is Optimism's executor).
+- **Screens.** Default on, after KyberSwap; Settings has its switch (`providers.nordstern`). A dry quote carries no
+  transaction: `SIGNED_ONLY`, and `orderSpender` names the router for the approval row. Previewed: a blank recipient
+  is priced for the module's placeholder (the EVM sample, scrubbed). Scope: "Same-network swaps only", "Not on this
+  network", "Not for the native coin on this network" (Celo, whose CELO swaps as its ERC-20), "Doesn't cover this
+  pair"; native ⇄ wrapped stays the Wrap venue's. Tile: Nordstern's own mark (`favicon.svg`) on its site colour.
+- **What it trusts** (the package README, read before turning it on): the price is only as honest as the other rows —
+  the module can't tell a low `toAmount` from the market's, and the executor decides where value above the minimum
+  goes; executors are closed-source and change without notice (twelve addresses seen on 2026-12-09); no audit is
+  published; the docs name no legal entity, terms or privacy policy; the API sees each quote's tokens, amount,
+  recipient and the IP. On builds A/A2 an input token whose `transferFrom` returns nothing reverts (refused by the
+  simulation); oracle-priced pools may make a late swap revert (costs gas only).
+- **Live** (2026-12-09, real API and public RPCs, read-only, `tests/unit/execute/nordstern.live.test.ts`, SWAP_LIVE=1):
+  1 ETH → USDC dry auction in Public mode — Ethereum: Nordstern 1500.50 beside CoW 1500.69, Curve 1500.69, Uniswap v3
+  1500.48, KyberSwap 1499.99, Uniswap v4 1499.54; Base: CoW 1501.47, Nordstern 1501.33, KyberSwap 1500.40, Uniswap v3
+  1500.26; Arbitrum: KyberSwap 1501.22, Nordstern 1500.95, CoW 1500.90, Uniswap v3 1500.32. Execution up to a rejecting
+  wallet for an account holding ETH: 0.001 ETH → USDC on Ethereum, Base and Arbitrum reached the wallet only as the
+  chain's pinned router's `IceCreamSwap()` (code hash read, simulated, gate passed; the same plan with its header's
+  recipient swapped was refused `[recipient]`); 5 USDC → ETH on Base asked the wallet first for `approve(router,
+  5 000 000)` exactly. In the built app (Public, Chromium, no wallet, 1 ETH → USDC previews) a Nordstern row with its
+  tile on each: Ethereum 1 500.08 (Uniswap v3 best at 1 500.6), Base 1 500.58 (second; KyberSwap 1 500.59), Arbitrum
+  1 500.3 (second; KyberSwap 1 500.41) — the API answered 200 with `Access-Control-Allow-Origin: *`, no page error.
+  Nothing was signed or sent.
+- **Not yet.** A swap with funds (the package names the smallest set: 0.0003 ETH → USDC and 1 USDC → ETH on Base, the
+  allowance 0 afterwards, and 1 USDT → ETH on Ethereum, build B). cp0x-api's swap stats name it by its id until
+  `VENUE_NAMES` gets `nordstern: "Nordstern"`.
+- **Tests.** `tests/unit/execute/nordsternGate.test.ts` (calldata built in the router's packed layout and read back by
+  the package's decoder; the pinned router passes, another router / another chain's router / spender / recipient /
+  amount / token / minimum / value / first receiver / selector / length / order kind / network refused; Celo native;
+  the Approvals label per chain), `tests/unit/swap/nordstern.test.ts` (built in every mode, switchable, the dry GET with
+  no key, Referer, fee or sender; exact approvals; tampered live answers refused before any chain read; the router's code
+  read over the page's RPC; scope, spender, refusal lines).
+
 ## 5. Conventions
 
 - **TypeScript**: strict, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` (use `import type`). Named exports

@@ -16,9 +16,11 @@ import {oneInchChain, oneInchNativeSwaps, oneInchRouter} from "@anywalletkit/pro
 import {FUSION_SETTLEMENTS} from "@anywalletkit/protocol-swap2-1inch/fusion-provider";
 import {UNISWAPX_REACTORS} from "@anywalletkit/protocol-swap2-uniswapx/provider";
 import {uniswapXNativeOutputRefused} from "@anywalletkit/protocol-swap2-uniswapx/orders";
+import {nordsternChain} from "@anywalletkit/protocol-swap2-nordstern/pins";
+import {nordsternNativeSwaps} from "@anywalletkit/protocol-swap2-nordstern/router";
 import {chainByCaip2Web} from "../catalog";
 
-/** Mobile lib/swap/providers.ts PROVIDER_NAMES, plus Curve, 0x, Across, CoW, KyberSwap, Layerswap and 1inch. */
+/** Mobile lib/swap/providers.ts PROVIDER_NAMES, plus Curve, 0x, Across, CoW, KyberSwap, Layerswap, 1inch and Nordstern. */
 export const PROVIDER_NAMES: Readonly<Record<string, string>> = {
   near_intents: "NEAR Intents",
   lifi: "LI.FI",
@@ -44,6 +46,7 @@ export const PROVIDER_NAMES: Readonly<Record<string, string>> = {
   oneinch: "1inch",
   oneinch_fusion: "1inch Fusion",
   uniswapx: "UniswapX",
+  nordstern: "Nordstern",
 };
 
 /** A venue's display name; unknown names pass through. */
@@ -117,6 +120,13 @@ export const uniswapXServes = (chain: string): boolean => chain.startsWith("eip1
 export const layerswapDepositoryServes = (chain: string): boolean =>
   chain.startsWith("eip155:") && LAYERSWAP_DEPOSITORY_CHAINS.includes(Number(chain.slice("eip155:".length)));
 
+/** Nordstern serves this EVM network (its package's NORDSTERN_CHAINS: 26 networks, each with its pinned router; D72). */
+export const nordsternServes = (chain: string): boolean => chain.startsWith("eip155:") && !!nordsternChain(Number(chain.slice("eip155:".length)));
+
+/** The chain's pinned Nordstern router, from its package (never the API's word), or null where it doesn't serve. */
+export const nordsternRouter = (chain: string): string | null =>
+  chain.startsWith("eip155:") ? (nordsternChain(Number(chain.slice("eip155:".length)))?.router ?? null) : null;
+
 /** CoW serves this EVM network (its package's deployments: Ethereum, Arbitrum, Base). */
 export const cowServes = (chain: string): boolean => chain.startsWith("eip155:") && !!deploymentOf(COW_DEPLOYMENTS, Number(chain.slice("eip155:".length)));
 
@@ -134,7 +144,8 @@ export const cowServes = (chain: string): boolean => chain.startsWith("eip155:")
  * Depository call exist only once a live quote created them), and a token
  * sale approves exactly the input to the pinned Depository (D64). 1inch: a dry
  * quote carries no transaction (execution always quotes afresh), and a token sale approves exactly the input to the
- * chain's pinned Aggregation Router V6 (D69). Every other
+ * chain's pinned Aggregation Router V6 (D69). Nordstern: a dry quote carries no transaction, and a token sale approves
+ * exactly the input to the chain's pinned router (D72). Every other
  * EVM venue names txRequest.approvalAddress in its dry quote.
  */
 export function orderSpender(provider: string, chain: string): string | null {
@@ -146,6 +157,7 @@ export function orderSpender(provider: string, chain: string): string | null {
   if (provider === "kyberswap" && kyberServes(chain)) return KYBER_ROUTER_V2;
   if (provider === "layerswap" && layerswapDepositoryServes(chain)) return LAYERSWAP_DEPOSITORY;
   if (provider === "oneinch" && oneInchServes(chain)) return oneInchRouter(Number(chain.slice("eip155:".length))) ?? null;
+  if (provider === "nordstern") return nordsternRouter(chain);
   // Fusion (D70): the router is the Limit Order Protocol, which pulls the input when a resolver fills the order.
   if (provider === "oneinch_fusion" && fusionServes(chain)) return oneInchRouter(Number(chain.slice("eip155:".length))) ?? null;
   // UniswapX (D70): Permit2, shared with the wallet's other open orders; the order's reactor pulls through it.
@@ -187,7 +199,7 @@ export interface ScopeSide {
 export const LISTED_ONLY_VENUES: ReadonlySet<string> = new Set(["usdt0", "stargate", "cctp", "thorchain", "chainflip", "near_intents", "symbiosis", "omniston", "across", "layerswap"]);
 
 /** Venues that also swap within one network (their own supportsSameChain); the router asks no other venue then. */
-const SAME_CHAIN_VENUES: ReadonlySet<string> = new Set(["lifi", "uniswap", "curve", "wrap", "balancer", "fynd", "jupiter", "omniston", "zeroex", "cow", "kyberswap", "oneinch", "oneinch_fusion", "uniswapx"]);
+const SAME_CHAIN_VENUES: ReadonlySet<string> = new Set(["lifi", "uniswap", "curve", "wrap", "balancer", "fynd", "jupiter", "omniston", "zeroex", "cow", "kyberswap", "oneinch", "oneinch_fusion", "uniswapx", "nordstern"]);
 
 const isSymbol = (x: ScopeSide, ...names: string[]) => names.includes(x.symbol.toUpperCase());
 
@@ -343,6 +355,13 @@ function usualScope(provider: string, from: ScopeSide, to: ScopeSide): string {
       if (!sameNet) return "Same-network swaps only";
       if (!oneInchServes(from.caip2)) return "Not on this network";
       return (from.contract === null || to.contract === null) && !nativeListed(from.caip2) ? NO_NATIVE : "Doesn't cover this pair";
+    case "nordstern":
+      // Same network only, on its 26 chains (D72); the native coin where the catalog lists one (not Celo's, which swaps
+      // as its ERC-20); native ⇄ wrapped is the Wrap venue's.
+      if (!sameNet) return "Same-network swaps only";
+      if (!nordsternServes(from.caip2)) return "Not on this network";
+      if ((from.contract === null || to.contract === null) && !nordsternNativeSwaps(Number(from.caip2.slice("eip155:".length)))) return NO_NATIVE;
+      return "Doesn't cover this pair";
     case "kyberswap":
       // Same network only, on its 18 chains; native ⇄ wrapped is the Wrap venue's.
       if (!sameNet) return "Same-network swaps only";

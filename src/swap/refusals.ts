@@ -330,6 +330,24 @@ const RULES: readonly Rule[] = [
   },
   {provider: "kyberswap", category: "setup", re: /no RPC configured for/, short: "Needs an RPC for this network", detail: "KyberSwap's swap is simulated before you sign: add a working RPC for this network in Settings."},
 
+  // Nordstern (protocol-swap2-nordstern 0.1.0, D72): "nordstern: API unreachable (TypeError)" when its fetch fails —
+  // the browser never reached api.nordstern.finance; its RPC reads (code hash, simulations) say "no RPC answered on chain".
+  {
+    provider: "nordstern",
+    category: "unreachable",
+    re: /API unreachable/,
+    short: "Couldn't reach it — tap refresh",
+    detail: "Your browser couldn't connect to Nordstern's API — an ad blocker, VPN or network filter can cause this.",
+  },
+  {
+    provider: "nordstern",
+    category: "unreachable",
+    re: /no RPC answered on chain/,
+    short: "No RPC answered — tap refresh",
+    detail: "Nordstern's swap is checked on chain and simulated over this network's RPCs before you sign, and none of them answered this time.",
+  },
+  {provider: "nordstern", category: "setup", re: /no RPC configured for/, short: "Needs an RPC for this network", detail: "Nordstern's swap is checked on chain and simulated before you sign: add a working RPC for this network in Settings."},
+
   // Layerswap (protocol-swap2-layerswap 0.1.0, D64) takes amounts as a JSON double: an input with more than 15
   // significant digits is refused before any request ("… at most 15 significant digits — round the amount").
   {

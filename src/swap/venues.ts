@@ -51,6 +51,10 @@ export const VENUE_TRUST: Readonly<Record<string, VenueTrust>> = {
   // held to the request and read back by the gate before the signature.
   oneinch_fusion: "provider-api",
   uniswapx: "provider-api",
+  // Nordstern's API routes and builds; the packed calldata header is decoded here and held to the request, the router's
+  // code hash read, and the swap simulated before approving and before signing. The route program after the header
+  // runs in a closed executor the API names per quote: the price is only as good as the other rows beside it (D72).
+  nordstern: "provider-api",
 };
 
 /** A venue's badge level; an unknown venue counts as its own API. */

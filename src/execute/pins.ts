@@ -21,6 +21,10 @@
  * transaction the SDK account guards; its TON deposit a transfer with the swap's memo (checkTonPlan); no Tron rule —
  * its Tron (and Bitcoin) sources stay off.
  *
+ * Nordstern (D72): the chain's pinned router (NORDSTERN_CHAINS, from its package) as the one call target and spender,
+ * and the module's own reader of the packed calldata header held to the review (gate.ts nordsternProblem). Its
+ * executor is named per quote by the API and is not pinned: the router's minimum check is what binds it.
+ *
  * Tron sources (a TronLink payment) have their own table, TRON_RULES: NEAR Intents' deposit address, and Chainflip's
  * Tron Vault (CF_VAULTS, from its package) with its hex note. THORChain's Tron source stays off (`tronSource: false`
  * in swap's providers), so it has no Tron rule either.
@@ -47,8 +51,9 @@ import {COW_DEPLOYMENTS, deploymentOf} from "@anywalletkit/protocol-swap2-cow";
 import {kyberChain, kyberPins} from "@anywalletkit/protocol-swap2-kyberswap/router";
 import {LAYERSWAP_DEPOSITORY} from "@anywalletkit/protocol-swap2-layerswap/config";
 import {oneInchPins} from "@anywalletkit/protocol-swap2-1inch/router";
+import {nordsternPins} from "@anywalletkit/protocol-swap2-nordstern/router";
 import {appProviders, layerswapDepositoryServes, orderSpender, zeroExServes, zeroExSettlers} from "../swap";
-import type {TronRule, VenueRule} from "./gate";
+import {nordsternProblem, type TronRule, type VenueRule} from "./gate";
 
 type Pins = Pick<RemotePins, "callTargets" | "spenders">;
 
@@ -123,6 +128,10 @@ export const VENUE_RULES: Readonly<Record<string, VenueRule>> = {
   // 1inch Classic (D69): the chain's pinned Aggregation Router V6 — the call target and the one spender (an exact
   // approval of the input, spent by the swap itself), from its package (oneInchPins), never its API's word.
   oneinch: pinned(oneInchPins),
+  // Nordstern (D72): the chain's pinned router — the call target and the one spender (an exact approval of the input,
+  // spent by the swap itself, revoked when unspent) — from its package (nordsternPins), never its API's word; then the
+  // call's packed header held to the review by the module's own checkNordsternTransaction (gate.ts nordsternProblem).
+  nordstern: {kind: "pins", pins: nordsternPins, check: nordsternProblem},
   // 1inch Fusion (D70): a Limit Order Protocol order on the chain's pinned router (gate.ts fusionProblem).
   oneinch_fusion: {kind: "fusion"},
   // UniswapX (D70): a Permit2 witness order to a pinned reactor, approvals to Permit2 only (gate.ts uniswapXProblem).

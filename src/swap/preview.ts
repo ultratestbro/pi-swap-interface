@@ -146,6 +146,10 @@ export const PREVIEW_VENUES: ReadonlySet<string> = new Set([
   // destination, so the sample stands in; neither builds or signs on a dry quote (D70).
   "oneinch_fusion",
   "uniswapx",
+  // Its dry quote is GET /aggregator for a recipient: a blank one is priced for the module's own placeholder, the EVM
+  // sample above (protocol-swap2-nordstern 0.1.0 EVM_PLACEHOLDER), and comes back price-only, never buildable; no
+  // sender is sent, nothing is simulated or signed (D72).
+  "nordstern",
 ]);
 
 /**

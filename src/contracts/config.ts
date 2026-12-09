@@ -29,6 +29,7 @@ export type ProviderName =
   | "across"
   | "cow"
   | "kyberswap"
+  | "nordstern"
   | "layerswap"
   | "oneinch"
   | "oneinch_fusion"

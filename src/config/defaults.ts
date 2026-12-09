@@ -83,6 +83,8 @@ export const DEFAULT_PROVIDERS: Readonly<Record<ProviderName, boolean>> = {
   wrap: true,
   cow: true,
   kyberswap: true,
+  // Nordstern (D72): same network on its 26 chains, keyless, straight from this browser in every mode.
+  nordstern: true,
   usdt0: true,
   stargate: true,
   cctp: true,

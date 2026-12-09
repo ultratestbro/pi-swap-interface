@@ -1411,6 +1411,20 @@ Gate: `pinned(kyberPins)` (router = call target and spender). Preview: yes (the 
 "Same-network swaps only" / "Not on this network" / "Doesn't cover this pair". Refusals use the module's reasons
 (`rate_limited`, `simulation_failed`, `price_check_failed`, …); no venue-specific texts yet.
 
+### 4.22 Nordstern, `nordstern`: every mode (2026-12-09; ARCHITECTURE D72)
+
+`nordsternProvider` (protocol-swap2-nordstern 0.1.0), same network only, its 26 `NORDSTERN_CHAINS` (all in the web
+catalog). `{enabled: true, rpcUrls: <the page's EVM lists for those chains>}`, no `referer` (a page cannot set one; the
+browser's Origin names the site), behind `coolDownOnRateLimit` and `nordsternExactOnly` (`exactAllowanceOnly` → true: an
+exact approval, revoked when unspent, whatever the Approvals settings). Keyless and straight from the browser in every
+mode — `api.nordstern.finance` answers `Access-Control-Allow-Origin: *` (checked from Chromium for swap.cp0x.com,
+127.0.0.1 and another origin, 2026-12-09); never through cp0x's proxy. Gate: `{kind: "pins", pins: nordsternPins,
+check: nordsternProblem}` — the chain's router as call target and spender, then the module's `checkNordsternTransaction`
+on the plan's call against the review. Preview: yes (a blank recipient is priced for the module's placeholder, the EVM
+sample; price-only). `orderSpender` names the router for a dry quote's approval row. Scope lines: "Same-network swaps
+only" / "Not on this network" / "Not for the native coin on this network" (Celo) / "Doesn't cover this pair". Refusal
+texts: an unreachable API, no RPC answered, no RPC configured.
+
 ## 5. Persistent stores (`src/swap/stores.ts`)
 
 ### 5.1 Contract

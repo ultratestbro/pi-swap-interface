@@ -78,6 +78,11 @@ trademark, used nominatively to name the venue; no endorsement is implied, and i
 `uniswapx.png`, `uniswapx@2x.png` (UniswapX) — copies of `uniswap.png` / `uniswap@2x.png` above (2026-12-07): UniswapX
 is Uniswap Labs' order protocol. Uniswap Labs' trademark, used nominatively; no endorsement is implied.
 
+`nordstern.png`, `nordstern@2x.png` (Nordstern) — Nordstern's own mark, the site icon its pages link
+(`https://nordstern.finance/favicon.svg?v=2`), drawn on the site's theme colour (`#0a0a0f`) as an opaque square and
+downscaled here (2026-12-09) to 32 / 64 px. Nordstern's trademark, used nominatively to name the venue; no endorsement
+is implied, and it is not relicensed here.
+
 ## `walletconnect.svg` — WalletConnect's icon
 
 `Icon/Blue (Default)/Icon.svg` from WalletConnect's brand toolkit, https://github.com/WalletConnect/walletconnect-assets
