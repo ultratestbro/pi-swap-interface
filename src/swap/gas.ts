@@ -113,8 +113,9 @@ export function gasPricer(
 }
 
 /**
- * How the router orders routes: within 0.05 % of the best net value (after gas)
- * routes tie on price and the faster wins. The SDK's per-provider
- * "reliability" hints are hand-set constants, not measured — weighted 0.
+ * How the router orders routes: the best net value (after gas) wins; only routes of exactly that value tie, and
+ * then the faster wins. Test of 2026-12-10 (owner): no tie band — it was 0.0005 (0.05 %), which let Across
+ * (~1 s) beat CCTP Standard (~20 min) on 1 bp less. The SDK's per-provider "reliability" hints are hand-set
+ * constants, not measured — weighted 0.
  */
-export const ROUTER_RANKING = {weights: "price:0.7,speed:0.3,reliability:0", tieBand: 0.0005} as const;
+export const ROUTER_RANKING = {weights: "price:0.7,speed:0.3,reliability:0", tieBand: 0} as const;
