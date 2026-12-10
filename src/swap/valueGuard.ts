@@ -92,3 +92,29 @@ export function dropLossy<Q extends Quote>(
   });
   return {kept, dropped};
 }
+
+/** What `retagKept` reads of a ranked quote (router `RankedQuote`). */
+type Tagged = {tags: ("best" | "fastest")[]; relativeValue: number; minDestAmount: string; etaSeconds: number | null};
+
+/**
+ * The router's tags again, among the routes `dropLossy` kept, when a dropped route carried one (owner 2026-12-10:
+ * USDC → NVDAc on Base, KyberSwap's quote said 6.5% price impact from a wrong USD price, was left out with its "best",
+ * and the list showed no Best and no Fastest). The router's own rules: "best" = the highest value (relativeValue, the
+ * net USD or the guaranteed output), the faster on an exact tie; "fastest" = the lowest known ETA, the better value on a
+ * tie. A tag no dropped route carried stays where the router put it.
+ */
+export function retagKept<Q extends Tagged>(quotes: readonly Q[], kept: readonly Q[]): Q[] {
+  const lost = new Set(quotes.filter((q) => !kept.includes(q)).flatMap((q) => q.tags));
+  if (!lost.size || !kept.length) return [...kept];
+  const eta = (q: Q) => q.etaSeconds ?? Infinity;
+  const value = (a: Q, b: Q) => a.relativeValue - b.relativeValue || (BigInt(a.minDestAmount) > BigInt(b.minDestAmount) ? 1 : BigInt(a.minDestAmount) < BigInt(b.minDestAmount) ? -1 : 0);
+  const best = lost.has("best") ? kept.reduce((a, b) => (value(b, a) > 0 || (value(b, a) === 0 && eta(b) < eta(a)) ? b : a)) : null;
+  const timed = kept.filter((q) => q.etaSeconds !== null);
+  const fastest = lost.has("fastest") && timed.length ? timed.reduce((a, b) => (eta(b) < eta(a) || (eta(b) === eta(a) && value(b, a) > 0) ? b : a)) : null;
+  return kept.map((q) => {
+    const tags = q.tags.filter((t) => !lost.has(t));
+    if (q === best) tags.unshift("best");
+    if (q === fastest) tags.push("fastest");
+    return tags.length === q.tags.length && tags.every((t, i) => t === q.tags[i]) ? q : {...q, tags};
+  });
+}

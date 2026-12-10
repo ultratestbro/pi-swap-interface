@@ -474,6 +474,22 @@ describe("the list as shown while it is re-quoted (D32)", () => {
   const at = (r: WebRoute, minDestAmount: bigint, tags: WebRoute["tags"] = []): WebRoute => ({...r, minDestAmount, tags});
   const names = (x: ShownList) => x.snapshot!.routes.map((r) => r.provider);
 
+  it("a refresh that answers better than the kept Best drops that badge until the round is done (it never moves mid-round)", () => {
+    const one = live(10);
+    const kyber = {...cctp, provider: "kyberswap", routeId: undefined, minDestAmount: 450_814_000n, netValueUsd: null, tags: ["best", "fastest"]} as WebRoute;
+    const cow = {...relay, provider: "cow", routeId: undefined, minDestAmount: 450_700_000n, netValueUsd: null, tags: []} as WebRoute;
+    const first = round([kyber, cow], []);
+    let shown = foldShownList(null, one, port(first));
+    // The 30 s refresh: CoW answers first, above KyberSwap's kept minimum (USDC → NVDAc on Base, 2026-12-10).
+    const cow1 = at(cow, 450_969_000n, ["best"]);
+    shown = foldShownList(shown, one, port(round([cow1], ["kyberswap"]), true));
+    expect(shown.snapshot!.routes.map((r) => [r.provider, r.tags])).toEqual([["kyberswap", ["fastest"]], ["cow", []]]);
+    // An answer below the kept Best leaves it.
+    shown = foldShownList(null, one, port(first));
+    shown = foldShownList(shown, one, port(round([at(cow, 450_800_000n, ["best"])], ["kyberswap"]), true));
+    expect(shown.snapshot!.routes[0]!.tags).toEqual(["best", "fastest"]);
+  });
+
   it("new terms keep every row in place, held, until its venue answers; the finished round re-ranks once", () => {
     const half = live(50);
     const one = live(100);

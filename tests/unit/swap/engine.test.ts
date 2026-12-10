@@ -257,6 +257,38 @@ describe("quoteRoutes", () => {
     }
   });
 
+  it("a left-out route's Best and Fastest go to the kept routes by the router's rules, never to none (2026-12-10)", async () => {
+    const same = {from: USDT_ETH, to: USDC_ETH, amountIn: 3_000_000n};
+    // USDC → NVDAc on Base: KyberSwap's quote said 6.5% price impact (a wrong USD price) and left with Best and Fastest.
+    const kyber = venue("kyberswap", {min: "2995000", eta: 10, sameChain: true});
+    const quote = kyber.getQuote.bind(kyber);
+    kyber.getQuote = async (p, sig) => {
+      const q = await quote(p, sig);
+      return q ? {...q, providerData: {priceImpactBps: "656"}} : q;
+    };
+    const providers = [kyber, venue("cow", {min: "2994000", eta: 60, sameChain: true}), venue("fynd", {min: "2990000", eta: 30, sameChain: true})];
+    for (const prices of [undefined, {USDC: 1, USDT: 1, ETH: 2300}]) {
+      const snap = await engineOver(providers).quoteRoutes(live(same), () => {}, prices);
+      expect(snap!.routes.map((r) => [r.provider, r.tags])).toEqual([
+        ["cow", ["best"]],
+        ["fynd", ["fastest"]],
+      ]);
+    }
+    // A left-out route without a tag leaves the router's tags where they were.
+    const plain = [venue("cow", {min: "2994000", eta: 60, sameChain: true}), venue("uniswap", {min: "2000000", eta: 90, sameChain: true}), venue("fynd", {min: "2990000", eta: 30, sameChain: true})];
+    const thin = plain[1]!;
+    const q2 = thin.getQuote.bind(thin);
+    thin.getQuote = async (p, sig) => {
+      const q = await q2(p, sig);
+      return q ? {...q, providerData: {priceImpactBps: "3300"}} : q;
+    };
+    const kept = await engineOver(plain).quoteRoutes(live(same), () => {});
+    expect(kept!.routes.map((r) => [r.provider, r.tags])).toEqual([
+      ["cow", ["best"]],
+      ["fynd", ["fastest"]],
+    ]);
+  });
+
   it("priced: a route 5% or more under what is paid AND under another route is left out; with no better route it stays", async () => {
     const same = {from: USDT_ETH, to: USDC_ETH, amountIn: 3_000_000n};
     const prices = {USDC: 1, USDT: 1, ETH: 2300};

@@ -40,7 +40,7 @@ import {reportRefused} from "../activity/counter";
 import {orderRoutes, parseRejections, tagRoutes} from "./routes";
 import {createProviderStores} from "./stores";
 import {sourceParams} from "./source";
-import {dropLossy} from "./valueGuard";
+import {dropLossy, retagKept} from "./valueGuard";
 import {preferSoonBest, toWebRoute} from "./webRoute";
 
 type Prices = Readonly<Record<string, number>>;
@@ -350,7 +350,10 @@ export function createQuoteEngine(deps: QuoteEngineDeps): QuoteEngine {
       rows.filter((x, i) => !(x.provider && quoted.has(x.provider)) && (!x.provider || rows.findIndex((y) => y.provider === x.provider) === i));
     const view = (quotes: RouteSet["quotes"], pending: string[], venueRefusals: readonly Swap2Refusal[]): RouteSnapshot => {
       // A route that would lose most of the swap to thin pools is filed as its venue's refusal instead (D50, valueGuard).
-      const {kept, dropped} = dropLossy(quotes, params, prices);
+      // A dropped route's Best / Fastest goes to the kept routes by the router's rules, never to none (2026-12-10).
+      const lossy = dropLossy(quotes, params, prices);
+      const kept = lossy.dropped.length ? retagKept(quotes, lossy.kept) : lossy.kept;
+      const dropped = lossy.dropped;
       const refusals = dropped.length ? [...venueRefusals, ...dropped] : venueRefusals;
       return {
         mode,

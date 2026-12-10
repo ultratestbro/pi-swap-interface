@@ -503,6 +503,14 @@ export function foldShownList(prev: ShownList | null, r: RoutesRequest, state: P
       routes.push({...x, tags: []});
       quotedFor.set(routeKey(x), key);
     }
+  // A kept "best" that a row quoted for these same terms now beats on screen loses its badge (it never moves mid-round:
+  // the finished round re-ranks): a larger guaranteed output, or a larger net USD when both are priced — the router's own
+  // measures. Rows held for other terms aren't compared (another slippage, another minimum).
+  const best = routes.find((x) => x.tags.includes("best"));
+  const current = (x: WebRoute) => quotedFor.get(routeKey(x)) === key;
+  const beats = (a: WebRoute, b: WebRoute) => (a.netValueUsd !== null && b.netValueUsd !== null ? a.netValueUsd > b.netValueUsd : a.minDestAmount > b.minDestAmount);
+  const beaten = !!best && current(best) && routes.some((x) => x !== best && current(x) && beats(x, best));
+  if (beaten) routes.splice(routes.indexOf(best!), 1, {...best!, tags: best!.tags.filter((t) => t !== "best")});
   // Refusal rows keep the order on screen until the round is done, like the routes: a venue that refuses again keeps
   // its place with the new reason, one still asked keeps its row, one that quotes now (or isn't asked) leaves, and a
   // venue new to the refusals comes last. Answer order alone would move rows whose venues haven't answered yet.
