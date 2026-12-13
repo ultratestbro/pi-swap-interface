@@ -66,8 +66,8 @@ importers:
         specifier: 0.5.19
         version: 0.5.19(@anywalletkit/core@0.12.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-relay':
-        specifier: 0.1.15
-        version: 0.1.15(@anywalletkit/core@0.12.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.1.16
+        version: 0.1.16(@anywalletkit/core@0.12.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-router':
         specifier: 0.9.5
         version: 0.9.5(@anywalletkit/core@0.12.0)(typescript@5.9.3)(zod@3.25.76)
@@ -337,8 +337,8 @@ packages:
     peerDependencies:
       '@anywalletkit/core': 0.12.0
 
-  '@anywalletkit/protocol-swap2-relay@0.1.15':
-    resolution: {integrity: sha512-iB2DwOYEoaB5DORiYv+LKOAKP3mX//HPU+eBsjPxOKYUgymbCJw6LXr6mxaOQnqjs3nqgx/xBV2Rb8x+5Q6XWg==}
+  '@anywalletkit/protocol-swap2-relay@0.1.16':
+    resolution: {integrity: sha512-Dh1DaTJqafrDZkeRsIJ2bc44CATfpEJ3U6IxAZzwNKoM0b0sbpMJydgb/dvKT+QNG4YMD3M3kanDGgZscR3csg==}
     engines: {node: '>=22'}
     peerDependencies:
       '@anywalletkit/core': 0.12.0
@@ -3605,7 +3605,7 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-relay@0.1.15(@anywalletkit/core@0.12.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-relay@0.1.16(@anywalletkit/core@0.12.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
       '@anywalletkit/core': 0.12.0
       '@anywalletkit/protocol-swap2-core': 0.21.1(@anywalletkit/core@0.12.0)(typescript@5.9.3)(zod@3.25.76)
