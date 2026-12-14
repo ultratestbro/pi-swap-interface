@@ -18,8 +18,8 @@ importers:
         specifier: 0.3.5
         version: 0.3.5(@anywalletkit/core@0.12.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-1inch':
-        specifier: 0.3.1
-        version: 0.3.1(@anywalletkit/core@0.12.0)(typescript@5.9.3)(zod@3.25.76)
+        specifier: 0.3.3
+        version: 0.3.3(@anywalletkit/core@0.12.0)(typescript@5.9.3)(zod@3.25.76)
       '@anywalletkit/protocol-swap2-across':
         specifier: 0.1.10
         version: 0.1.10(@anywalletkit/core@0.12.0)(typescript@5.9.3)(zod@3.25.76)
@@ -241,8 +241,8 @@ packages:
     peerDependencies:
       '@anywalletkit/core': 0.12.0
 
-  '@anywalletkit/protocol-swap2-1inch@0.3.1':
-    resolution: {integrity: sha512-LWpNH9D5IQ+SHaiQM38ecTGCJX3Z7uT/SoISxWzgUae36VGeN8WrnKDl4t5wGXRR7RgrQUPjsdghsyw0NmJ09A==}
+  '@anywalletkit/protocol-swap2-1inch@0.3.3':
+    resolution: {integrity: sha512-oE3bOHi2aOmo11ig3PyYAUgPLxYVYQvYaOzpdyVcYLaaKFHaLxqj5kcwnv1/Jykc4Gnm0e38tuaJfMrJWebJkQ==}
     engines: {node: '>=22'}
     peerDependencies:
       '@anywalletkit/core': 0.12.0
@@ -3402,7 +3402,7 @@ snapshots:
       - utf-8-validate
       - zod
 
-  '@anywalletkit/protocol-swap2-1inch@0.3.1(@anywalletkit/core@0.12.0)(typescript@5.9.3)(zod@3.25.76)':
+  '@anywalletkit/protocol-swap2-1inch@0.3.3(@anywalletkit/core@0.12.0)(typescript@5.9.3)(zod@3.25.76)':
     dependencies:
       '@anywalletkit/core': 0.12.0
       '@anywalletkit/protocol-swap2-core': 0.21.1(@anywalletkit/core@0.12.0)(typescript@5.9.3)(zod@3.25.76)
