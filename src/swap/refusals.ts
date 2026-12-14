@@ -825,7 +825,61 @@ const REQUEST_CATEGORIES: ReadonlySet<RefusalCategory> = new Set<RefusalCategory
 export function gateReport(provider: string, reason: Swap2RefusalReason | undefined, text: string): string | null {
   if (!reason || !GATE_REASONS.has(reason)) return null;
   if (REQUEST_CATEGORIES.has(classifyRefusal(provider, text, undefined, reason).category)) return null;
-  return gateCode(reason, text);
+  const code = gateCode(reason, text);
+  const bridge = bridgeOf(provider, text);
+  return bridge && code.length + 1 + bridge.length <= CODE_MAX ? `${code}:${bridge}` : code;
+}
+
+/** The statistics' code limit (activity/counter reportRefused and cp0x-api's /refused both keep 48). */
+const CODE_MAX = 48;
+
+/**
+ * The bridge an aggregator's refusal names, for the statistics (owner 2026-12-14, after LI.FI's
+ * "recipient_mismatch:recipient" alerts that couldn't say which bridge): `recipient_mismatch:recipient:NEARIntents`.
+ * A word from this fixed list only — LI.FI's facet names as its module writes them (protocol-swap2-lifi 0.9.0), the
+ * longer of two that share a start first — never the text, which carries addresses. Case-sensitive, whole words.
+ */
+const BRIDGE_TAGS: readonly (readonly [tag: string, re: RegExp])[] = [
+  ["AcrossV4Swap", /\bAcrossV4Swap\b/],
+  ["AcrossV4", /\bAcrossV4\b/],
+  ["Across", /\bAcross\b/],
+  ["AllBridge", /\bAllBridge\b/],
+  ["ArbitrumBridge", /\bArbitrumBridge\b/],
+  ["CelerCircle", /\bCelerCircleBridge\b/],
+  ["Centrifuge", /\bCentrifuge\b/],
+  ["Chainflip", /\bChainflip\b/],
+  ["Eco", /\bEco\b/],
+  ["Frax", /\bFrax\b/],
+  ["GasZip", /\bGasZip\b/],
+  ["Glacis", /\bGlacis\b/],
+  ["GnosisBridge", /\bGnosisBridge\b/],
+  ["LayerSwap", /\bLayer[Ss]wap\b/],
+  ["LiFiIntents", /\bLiFiIntentEscrowV2\b|\bLI\.FI Intents\b/],
+  ["M0", /\bM0\b/],
+  ["Mayan", /\bMayan\b/],
+  ["MegaETHBridge", /\bMegaETHBridge\b/],
+  ["NEARIntents", /\bNEARIntents\b|\bNEAR Intents\b/],
+  ["OmniBridge", /\bOmniBridge\b/],
+  ["OptimismBridge", /\bOptimismBridge\b/],
+  ["PolygonBridge", /\bPolygonBridge\b/],
+  ["PolymerCCTP", /\bPolymer ?CCTP\b/],
+  ["Stargate", /\bStargate\b/],
+  ["Superset", /\bSuperset\b/],
+  ["Unit", /\bUnit\b/],
+  ["Garden", /\bGarden\b/],
+  ["Relay", /\bRelay\b/],
+  ["Squid", /\bSquid\b/],
+  ["Symbiosis", /\bSymbiosis\b/],
+  ["ThorSwap", /\bThorSwap\b/],
+  ["deBridge", /\bdeBridge\b/],
+];
+
+/** Only an aggregator's text names another venue's bridge: a venue naming itself ("relay: … Relay's router") adds nothing. */
+function bridgeOf(provider: string, text: string): string | null {
+  const said = text.replace(/(^| \| )(?:[\w-]+: )+/g, "$1");
+  const own = provider.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const hit = BRIDGE_TAGS.find(([tag, re]) => re.test(said) && !own.startsWith(tag.toLowerCase()));
+  return hit?.[0] ?? null;
 }
 
 const BY_REASON: Readonly<Record<Swap2RefusalReason, {category: RefusalCategory; short: string; detail: string}>> = {

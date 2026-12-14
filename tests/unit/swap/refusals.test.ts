@@ -451,6 +451,29 @@ describe("gateReport (a safety refusal for the swap statistics, never the person
     expect(gateReport("thorchain", undefined, "thorchain: memo failed verification")).toBeNull();
     expect(gateReport("thorchain", "amount_too_small", "thorchain: memo failed verification")).toBeNull();
   });
+  it("adds the bridge an aggregator's refusal names, from a fixed list, never an address", () => {
+    // protocol-swap2-lifi 0.9.0's texts (chunk refundMismatch / solana checks).
+    expect(gateReport("lifi", "recipient_mismatch", "lifi: NEARIntents refundRecipient pays 0x00000000000000000000000000000000000000aa, neither the sender 0x00000000000000000000000000000000000000bb nor the recipient")).toBe("recipient_mismatch:recipient:NEARIntents");
+    expect(gateReport("lifi", "recipient_mismatch", "lifi: Stargate refundAddress pays 0xaa, neither the sender 0xbb nor the recipient")).toBe("recipient_mismatch:recipient:Stargate");
+    expect(gateReport("lifi", "recipient_mismatch", "lifi: Polymer CCTP's nonEVMReceiver is 9xQe, not the recipient 7Yk")).toBe("recipient_mismatch:recipient:PolymerCCTP");
+    expect(gateReport("lifi", "recipient_mismatch", "lifi: the Mayan order pays 9xQe on Solana, not the recipient 7Yk")).toBe("recipient_mismatch:recipient:Mayan");
+    expect(gateReport("lifi", "recipient_unverifiable", "lifi: LiFiIntentEscrowV2 delivers to a recipient the transaction does not bind")).toBe("recipient_unverifiable:recipient:LiFiIntents");
+    expect(gateReport("lifi", "recipient_mismatch", "lifi: AcrossV4Swap refundAddress pays 0xaa, neither the sender 0xbb nor the recipient")).toBe("recipient_mismatch:recipient:AcrossV4Swap");
+    // No bridge named: the code as before.
+    expect(gateReport("lifi", "recipient_mismatch", "lifi: quote does not match the request (recipient)")).toBe("recipient_mismatch:recipient");
+    expect(gateReport("lifi", "recipient_mismatch", "lifi: pays 0xaa, not 0xbb")).toBe("recipient_mismatch:recipient");
+    // A venue naming itself, and the venue prefix, add nothing.
+    expect(gateReport("relay", "vault_mismatch", "relay: routes that first swap on the source chain go through a router and are not signed by this module (Relay)")).toBe("vault_mismatch:router");
+    expect(gateReport("stargate", "policy_refused", "stargate: Stargate: memo failed verification")).toBe("policy_refused:memo");
+  });
+  it("leaves the bridge out when the code would pass the statistics' 48 characters", () => {
+    const code = gateReport("lifi", "recipient_unverifiable", "lifi: OptimismBridge refundAddress pays 0xaa, neither the sender nor the recipient");
+    expect(code).toBe("recipient_unverifiable:recipient:OptimismBridge");
+    expect(code!.length).toBeLessThanOrEqual(48);
+    for (const reason of ["recipient_unverifiable", "recipient_mismatch", "vault_mismatch", "stale_node", "policy_refused", "simulation_failed"] as const) {
+      expect(gateReport("lifi", reason, "lifi: CelerCircleBridge fee affiliate recipient refund pays the depositor")!.length).toBeLessThanOrEqual(48);
+    }
+  });
 });
 
 describe("gateCode (the swap statistics' code for a safety refusal)", () => {
