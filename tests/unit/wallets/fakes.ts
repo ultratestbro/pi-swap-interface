@@ -313,7 +313,17 @@ export const TON_FALLBACK_LIST: readonly {imageUrl: string}[] = [
  * No network.
  */
 export function fakeTonConnect(
-  o: {address?: string; chain?: string; appName?: string; reject?: boolean; restorable?: boolean; boc?: string; list?: readonly {imageUrl: string}[]} = {},
+  o: {
+    address?: string;
+    chain?: string;
+    appName?: string;
+    reject?: boolean;
+    restorable?: boolean;
+    boc?: string;
+    list?: readonly {imageUrl: string}[];
+    /** As the SDK with setConnectionNetwork(MAINNET): another network's account is refused to error handlers, never connected. */
+    sdkNetworkCheck?: boolean;
+  } = {},
 ) {
   type Listener = {cb: (w: TonWalletLike | null) => void; err?: (e: unknown) => void};
   const listeners = new Set<Listener>();
@@ -331,6 +341,7 @@ export function fakeTonConnect(
   };
   const finish = () => {
     if (o.reject) return refuse(new Error("[TON_CONNECT_SDK_ERROR] UserRejectsError: User rejects the action in the wallet."));
+    if (o.sdkNetworkCheck && (o.chain ?? "-239") !== "-239") return refuse(new Error("[TON_CONNECT_SDK_ERROR] WalletWrongNetworkError: Wallet connected to a wrong network"));
     wallet = connected();
     emit();
   };
@@ -338,7 +349,7 @@ export function fakeTonConnect(
     wallet = null;
     emit();
   });
-  const restoreConnection = vi.fn(async () => {
+  const restoreConnection = vi.fn(async (_options?: {signal?: AbortSignal}) => {
     if (!o.restorable) return;
     wallet = connected();
     emit();

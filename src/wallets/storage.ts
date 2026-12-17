@@ -64,8 +64,15 @@ export const TRON_WALLET_KEY = "cp0x.tronWallet.v1";
 export const NEAR_WALLET_KEY = "cp0x.nearWallet.v1";
 /** Set while the EVM connection is WalletConnect: only then may a reload contact WalletConnect's relay (D11). */
 export const WALLETCONNECT_KEY = "cp0x.walletconnect.v1";
-/** Set while a TON wallet is connected (its option id): only then may a reload load TON Connect and reach its bridge (D11). */
+/** Set while a TON wallet is connected (its option id): a reload restores it (D11). */
 export const TON_WALLET_KEY = "cp0x.tonWallet.v1";
+/**
+ * When an unfinished TON Connect attempt through the modal began (ms since epoch). A phone browser often keeps the page
+ * in the background, or reloads it, while the viewer approves in the wallet app: until TON_CONNECT_WAIT_MS has passed,
+ * a closed modal or a reload keeps listening for that wallet's answer. With TON_WALLET_KEY, the only reason a reload
+ * loads TON Connect and reaches its bridge (D11).
+ */
+export const TON_PENDING_KEY = "cp0x.tonPending.v1";
 /** Prefix of TON Connect's own session store (its bridge session keys, the last event id). */
 export const TONCONNECT_STORE_PREFIX = "cp0x.tonconnect.";
 /**

@@ -6,7 +6,10 @@
  * `tonconnect-wallets.json` beside index.html (the self-hosted snapshot of TON Connect's official list), so it never
  * fetches TON's remote list. A wallet installed here connects through its JS bridge; the menu's "TON Connect" entry
  * opens TON Connect UI's own modal (owner, 2026-11-13) — a second lazy chunk, built once on that pick as a wallet
- * picker over the same connector, never on a restore. Only mainnet accounts are kept. Nothing here signs: getSigner
+ * picker over the same connector, never on a restore. On a phone the viewer approves in the wallet app while the page
+ * waits in the background (or is reloaded): closing the modal ends the attempt on the page, but its connect keeps
+ * listening until the attempt's deadline, and a reload within it listens again (TON_PENDING_KEY), so an approval that
+ * arrives late still connects. Only mainnet accounts are kept. Nothing here signs: getSigner
  * hands the connector itself (never TON Connect UI) to execute, whose gated account calls `sendTransaction`.
  */
 import type {ConnectAdditionalRequest, ITonConnect, TonConnect} from "@tonconnect/sdk";
@@ -16,7 +19,7 @@ import {toFriendlyAddress, toRawAddress} from "../../catalog";
 import {answered, isAnswered} from "../errors";
 import {TON_MAINNET_NETWORK} from "../family";
 import type {WalletsStore} from "../state";
-import {TON_WALLET_KEY, TONCONNECT_STORE_PREFIX, TONCONNECT_UI_KEYS, TONCONNECT_UI_SESSION_KEY, removeSessionItem, type KeyValue} from "../storage";
+import {TON_PENDING_KEY, TON_WALLET_KEY, TONCONNECT_STORE_PREFIX, TONCONNECT_UI_KEYS, TONCONNECT_UI_SESSION_KEY, removeSessionItem, type KeyValue} from "../storage";
 import {CP0X_TON_UI_WALLET, CP0X_TON_WALLET, TONCONNECT_ID, isBundledTonIcon, isTonInjected, tonOptions, tonWalletByApp, tonWalletOf, type TonUiWallet} from "./wallets";
 
 /** A connected TON Connect wallet as the SDK reports it (`Wallet`, the fields read here). */
@@ -175,7 +178,7 @@ export interface TonRuntime {
    * closes), and it gives up after TON_CONNECT_WAIT_MS. Throws wallet errors.
    */
   connect(optionId: string, signal: AbortSignal): Promise<void>;
-  /** Forget the session and tell the wallet (best effort). Never throws. */
+  /** Forget the session and tell the wallet (best effort), and stop listening for a late answer. Never throws. */
   disconnect(): Promise<void>;
   current(): TonCurrent | null;
 }
@@ -192,6 +195,8 @@ export interface TonRuntimeDeps {
   loadUi?: LoadTonConnectUI;
   /** TON Connect JS bridge test; default `window[key].tonconnect`. */
   injected?: (key: string) => boolean;
+  /** The clock (ms); default Date.now. */
+  now?: () => number;
 }
 
 /** Longest a reload's getSigner waits for the session restore, and a disconnect for the wallet. */
@@ -199,6 +204,9 @@ export const TON_RESTORE_WAIT_MS = 10_000;
 export const TON_DISCONNECT_WAIT_MS = 5_000;
 /** Longest a connect waits for the wallet: the SDK retries a bridge every 2 s with no deadline of its own. */
 export const TON_CONNECT_WAIT_MS = 5 * 60_000;
+
+/** The SDK's own key for its bridge session (BridgeConnectionStorage), under our prefix: a pending one has `createdAt`. */
+export const SDK_CONNECTION_KEY = "ton-connect-storage_bridge-connection";
 
 const capped = <T>(p: Promise<T>, ms: number): Promise<T | void> => Promise.race([p, new Promise<void>((r) => setTimeout(r, ms))]);
 
@@ -231,6 +239,7 @@ export function createTonRuntime(d: TonRuntimeDeps): TonRuntime {
   const load = d.load ?? loadTonConnect;
   const loadUi = d.loadUi ?? loadTonConnectUI;
   const injected = d.injected ?? ((key: string) => isTonInjected(key));
+  const now = d.now ?? Date.now;
   let sdk: Promise<TonConnector> | null = null;
   let ui: Promise<TonPicker> | null = null;
   let cur: TonCurrent | null = null;
@@ -242,8 +251,44 @@ export function createTonRuntime(d: TonRuntimeDeps): TonRuntime {
   let picking: string | null = null;
   /** The signal of the modal attempt in progress, which the picker puts on every connect the modal starts. */
   let live: AbortSignal | undefined;
+  /**
+   * A modal attempt that ended on the page without a wallet (the modal was closed, or the page reloaded), still listening
+   * for the wallet's answer until its deadline: aborting `ctl` ends the SDK connect it carries.
+   */
+  let late: {ctl: AbortController; timer: ReturnType<typeof setTimeout>; until: number} | null = null;
+  /** Bumped by every connect: only the latest attempt clears the shared state when it unwinds. */
+  let attempts = 0;
 
   const refreshOptions = () => d.store.patch({tonOptions: tonOptions(injected)});
+
+  /** Keep listening on `ctl` for `ms` more (TON_PENDING_KEY stays: a reload listens again). */
+  function listenLate(ctl: AbortController, ms: number): void {
+    if (late) {
+      clearTimeout(late.timer);
+      late.ctl.abort();
+    }
+    late = {ctl, timer: setTimeout(() => endLate(true), ms), until: now() + ms};
+  }
+
+  /**
+   * The deadline by the clock, not only the timer: a phone that slept doesn't advance timers, and the SDK reopens its
+   * bridges when the page is shown again — this runs first (the listener is ours from start()) and ends the listen.
+   */
+  const lateExpired = (): boolean => {
+    if (!late || now() < late.until) return false;
+    endLate(true);
+    return true;
+  };
+
+  /** Stop listening for a late answer (`abort`: and end the SDK connect it carries); the attempt is over. */
+  function endLate(abort: boolean): void {
+    d.kv.remove(TON_PENDING_KEY);
+    const l = late;
+    late = null;
+    if (!l) return;
+    clearTimeout(l.timer);
+    if (abort) l.ctl.abort();
+  }
 
   function publish(): void {
     const prev = d.store.fields().ton;
@@ -254,6 +299,14 @@ export function createTonRuntime(d: TonRuntimeDeps): TonRuntime {
 
   /** The wallet the SDK reports → the connection, or null for none / a testnet account / an unreadable address. */
   function onWallet(connector: TonConnector, w: TonWalletLike | null): void {
+    // A late answer to the modal: the one connection that arrives outside an attempt besides a restore.
+    const lateAnswer = !!w && !picking && !!late;
+    if (lateAnswer && !late!.ctl.signal.aborted && now() >= late!.until) {
+      // Past the attempt's deadline by the clock (the phone slept): not taken, the session ends.
+      endLate(false);
+      void capped(connector.disconnect().catch(() => undefined), TON_DISCONNECT_WAIT_MS);
+      return;
+    }
     const raw = w && w.account.chain === TON_MAINNET_NETWORK ? toRawAddress(w.account.address) : null;
     const friendly = raw ? toFriendlyAddress(raw) : null;
     if (!w || !raw || !friendly) {
@@ -265,12 +318,30 @@ export function createTonRuntime(d: TonRuntimeDeps): TonRuntime {
     const walletName = tonWalletByApp(w.device.appName)?.name ?? picked?.name ?? "TON wallet";
     cur = {connector, address: friendly, rawAddress: raw, walletName};
     publish();
+    // Remembered like an attempt's connection, so a reload restores it. Never aborted: the SDK would close it.
+    if (lateAnswer) {
+      endLate(false);
+      if (!d.kv.get(TON_WALLET_KEY)) d.kv.set(TON_WALLET_KEY, TONCONNECT_ID);
+    }
+  }
+
+  /**
+   * A wallet's error outside an attempt, during a late listen: the SDK reports a decline and another network's account
+   * (it disconnects that one itself, setConnectionNetwork) only to error handlers, never as a status change. The
+   * menu shows it, as an attempt's error, and the listen ends.
+   */
+  function onLateError(e: unknown): void {
+    if (!late || picking) return;
+    const wrongNetwork = /wrong network/i.test(text(e));
+    endLate(!wrongNetwork);
+    const said = connectError(e, "Your TON wallet", "your TON wallet");
+    if (isAnswered(said)) d.store.patch({error: text(said)});
   }
 
   function connector(): Promise<TonConnector> {
     sdk ??= load({manifestUrl: d.manifestUrl(), walletsListSource: d.walletsListUrl(), storage: tonStorage(d.kv)}).then(
       (c) => {
-        c.onStatusChange((w) => onWallet(c, w));
+        c.onStatusChange((w) => onWallet(c, w), onLateError);
         return c;
       },
       (e: unknown) => {
@@ -391,7 +462,8 @@ export function createTonRuntime(d: TonRuntimeDeps): TonRuntime {
         });
       });
     } finally {
-      live = undefined;
+      // A newer attempt may already have put its own signal there.
+      if (live === signal) live = undefined;
     }
   }
 
@@ -409,6 +481,38 @@ export function createTonRuntime(d: TonRuntimeDeps): TonRuntime {
     }
   }
 
+  /**
+   * A reload during a modal attempt (the browser reloaded the page while the viewer was in the wallet app): listen on
+   * the SDK's stored pending session again for what is left of the attempt's deadline. A pick of TON Connect or a
+   * disconnect ends it; so does a wallet's answer.
+   */
+  /**
+   * How long ago the SDK stored its pending bridge session (a connect no wallet has answered yet), or null when it holds
+   * none: then a reload has nothing to listen for, and TON Connect isn't loaded.
+   */
+  function sdkPendingAge(): number | null {
+    try {
+      const s = JSON.parse(d.kv.get(`${TONCONNECT_STORE_PREFIX}${SDK_CONNECTION_KEY}`) ?? "null") as {type?: unknown; connectEvent?: unknown; createdAt?: unknown} | null;
+      if (!s || s.type !== "http" || "connectEvent" in s || typeof s.createdAt !== "number") return null;
+      return now() - s.createdAt;
+    } catch {
+      return null;
+    }
+  }
+
+  async function resumePending(ms: number): Promise<void> {
+    const ctl = new AbortController();
+    listenLate(ctl, ms);
+    try {
+      const c = await connector();
+      if (ctl.signal.aborted) return;
+      await c.restoreConnection({signal: ctl.signal});
+    } catch {
+      // TON Connect didn't load, or the pending session can't be read: the viewer connects again.
+      if (late?.ctl === ctl) endLate(true);
+    }
+  }
+
   return {
     start() {
       if (started) return;
@@ -416,12 +520,31 @@ export function createTonRuntime(d: TonRuntimeDeps): TonRuntime {
       refreshOptions();
       // Most extensions inject their bridge at document start, some in-app browsers a moment later.
       setTimeout(refreshOptions, 1_000);
-      if (d.kv.get(TON_WALLET_KEY)) restored = restore();
+      if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") lateExpired();
+        });
+      }
+      if (d.kv.get(TON_WALLET_KEY)) {
+        d.kv.remove(TON_PENDING_KEY);
+        restored = restore();
+        return;
+      }
+      if (!d.kv.get(TON_PENDING_KEY)) return;
+      // Ours (the attempt's start, removed when it ends) and the SDK's (its pending session, which a cancel leaves
+      // behind): both must be within the deadline. Not a number, past it, or from the future: nothing to wait for.
+      const within = (age: number | null) => (age !== null && age >= 0 && age < TON_CONNECT_WAIT_MS ? TON_CONNECT_WAIT_MS - age : 0);
+      const left = Math.min(within(now() - Number(d.kv.get(TON_PENDING_KEY))), within(sdkPendingAge()));
+      if (left > 0) void resumePending(left);
+      else d.kv.remove(TON_PENDING_KEY);
     },
     ready: () => capped(restored, TON_RESTORE_WAIT_MS).then(() => undefined),
     async connect(optionId, signal) {
       const w = optionId === TONCONNECT_ID ? null : tonWalletOf(optionId);
       if (w === undefined || (w && !w.jsBridgeKey)) throw answered("That wallet isn't available any more — reload the page and try again.");
+      const mine = ++attempts;
+      // A new pick replaces an earlier attempt still listening (its connect would be replaced by this one's anyway).
+      endLate(true);
       const c = await connector();
       if (cur) throw answered("A TON wallet is already connected — disconnect it first.");
       picking = optionId;
@@ -430,20 +553,34 @@ export function createTonRuntime(d: TonRuntimeDeps): TonRuntime {
       const cancel = () => ctl.abort(answered("The connection was cancelled."));
       signal.addEventListener("abort", cancel, {once: true});
       if (signal.aborted) cancel();
-      const late = w ? `${w.name} didn't answer in time — try connecting again.` : "No TON wallet answered in time — try connecting again.";
-      const deadline = setTimeout(() => ctl.abort(answered(late)), TON_CONNECT_WAIT_MS);
+      const begun = now();
+      // Through the modal the wallet may answer while the page is in the background or reloaded (TON_PENDING_KEY).
+      if (!w) d.kv.set(TON_PENDING_KEY, String(begun));
+      const slow = w ? `${w.name} didn't answer in time — try connecting again.` : "No TON wallet answered in time — try connecting again.";
+      const deadline = setTimeout(() => ctl.abort(answered(slow)), TON_CONNECT_WAIT_MS);
       let connected = false;
+      let closed = false;
       try {
         connected = w?.jsBridgeKey ? await viaBridge(c, w.jsBridgeKey, ctl.signal) : await viaModal(c, ctl.signal);
+        closed = !connected;
       } catch (e) {
         throw w ? connectError(e, w.name) : connectError(e, "Your TON wallet", "your TON wallet");
       } finally {
         clearTimeout(deadline);
         signal.removeEventListener("abort", cancel);
-        picking = null;
-        // Ended without a wallet: the connect the SDK still holds ends too (the modal's bridges close). Never after a
-        // connection — the SDK would close it.
-        if (!connected) ctl.abort();
+        // A newer attempt that began while this one unwinds owns the shared state (picking, the pending key, the listen).
+        const latest = mine === attempts;
+        if (latest) picking = null;
+        const left = TON_CONNECT_WAIT_MS - (now() - begun);
+        // The viewer closed the modal: the attempt ends on the page, but its connect keeps listening until the deadline
+        // — on a phone the wallet's answer often comes after the modal is gone. Ended any other way without a wallet
+        // (a cancel, the deadline, an error, a newer attempt), the connect the SDK still holds ends too (the modal's
+        // bridges close). Never after a connection — the SDK would close it.
+        if (latest && closed && !ctl.signal.aborted && left > 0) listenLate(ctl, left);
+        else {
+          if (!connected) ctl.abort();
+          if (!w && latest) d.kv.remove(TON_PENDING_KEY);
+        }
       }
       // The viewer closed the modal: nothing to say.
       if (!connected) return;
@@ -456,6 +593,7 @@ export function createTonRuntime(d: TonRuntimeDeps): TonRuntime {
       d.kv.set(TON_WALLET_KEY, optionId);
     },
     async disconnect() {
+      endLate(true);
       d.kv.remove(TON_WALLET_KEY);
       // TON Connect UI's own keys (the last wallet picked in its modal) go with the session.
       for (const k of TONCONNECT_UI_KEYS) d.kv.remove(k);

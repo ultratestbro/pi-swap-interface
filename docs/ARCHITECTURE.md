@@ -435,7 +435,8 @@ connector — and only a URI that reaches the screen lifts a limit (one from a d
 lifts none).
 TON (owner, 2026-11-12; revised by the owner 2026-11-13, "use the official TON Connect" — TON wallets connect through the official TON Connect UI, its modal and its official wallet list, instead of
 our three-wallet menu and our own QR): TON Connect through `@tonconnect/sdk`, a lazy chunk loaded only when the viewer
-picks TON, or on a reload after a TON wallet was connected (`cp0x.tonWallet.v1`) — never at boot otherwise. The
+picks TON, on a reload after a TON wallet was connected (`cp0x.tonWallet.v1`), or on a reload within 5 minutes of an
+unfinished modal attempt (`cp0x.tonPending.v1`, below) — never at boot otherwise. The
 SDK is built with `analytics: {mode: "off"}` (it would post every connect and transaction event to
 analytics.ton.org), a silent event dispatcher, its session under `cp0x.tonconnect.*`, `setConnectionNetwork(MAINNET)`,
 and `walletsListSource` = `tonconnect-wallets.json` beside `index.html`: a self-hosted snapshot of TON Connect's
@@ -454,9 +455,21 @@ theme, and cp0x's wallet added through `includeWallets` (bundled icon, `aboutUrl
 D24) when its in-app browser injects it. It is handed a view of our connector (`PickerConnector`): reads pass through,
 it has no write, and every connect the modal starts carries the attempt's `AbortSignal` — closing the modal alone
 leaves the modal's connect listening on every bridge in the list (2.4.4 only closes it), so a cancel, the 5-minute
-give-up or the viewer closing the modal aborts that signal and the bridges close. The attempt follows the modal:
+give-up, a new pick or a disconnect aborts that signal and the bridges close. The attempt follows the modal:
 `connecting` until a wallet connects (success: our connector's status change with a mainnet account, then
-`cp0x.tonWallet.v1`), or the viewer closes it (a quiet cancel, no error). A wallet's error while the modal is open is
+`cp0x.tonWallet.v1`), or the viewer closes it (a quiet cancel, no error). Closing the modal does not end the modal's
+connect (fix 2026-12-17, a report from Brave on Android): on a phone the viewer approves in the wallet app while the
+page waits in the background, and the modal is often gone (closed by the viewer) before the answer arrives. Its
+connect keeps listening until the attempt's 5 minutes, counted from the pick, are up: by the timer and by the clock (a
+phone that slept doesn't advance timers; the listen ends when the page is shown again past the deadline, and an answer
+that arrives later is not taken, its session ended). A wallet that answers in time connects and is remembered like an
+attempt's. A late decline, or another network's account (the SDK refuses it and ends the session itself, reporting
+both to error handlers only), is shown in the menu as an attempt's error, and the listen ends. A new pick or a
+disconnect ends it too. `cp0x.tonPending.v1` holds when the attempt began, so a reload or another tab within those 5
+minutes (the browser reloaded the page while the viewer was in the wallet) listens again on the SDK's stored pending
+session, the connector alone, for what is left, but only while the SDK still holds that pending session
+(`cp0x.tonconnect.ton-connect-storage_bridge-connection`, `type: "http"`, no `connectEvent`, its `createdAt` within the
+deadline): otherwise the key goes, and TON Connect is not loaded. A wallet's error while the modal is open is
 the modal's, and 2.4.4 shows little of it (review 2026-11-13): a decline only on its desktop screen for one wallet (with
 a retry), a wrong network on that screen and the phone's; a decline on its universal QR (what wide screens open on) or
 on a phone's screen changes nothing on the page — the attempt stays `connecting` until the viewer closes the modal (a
@@ -556,7 +569,8 @@ hooks (call them unconditionally). The recipient's "this is a contract" warning 
   (D36), set in the writing tab's own op, so the swap counter fires once per swap across reloads and tabs.
 - `localStorage` only for per-viewer conveniences (`cp0x.prices.v1`, wagmi's reconnect store, the remembered
   Solana wallet `cp0x.solanaWallet.v1`, Tron wallet `cp0x.tronWallet.v1`, NEAR wallet `cp0x.nearWallet.v1`, the
-  remembered TON wallet `cp0x.tonWallet.v1` and TON Connect's session `cp0x.tonconnect.*` (D11), the Settings sheet's
+  remembered TON wallet `cp0x.tonWallet.v1`, an unfinished TON Connect attempt's start `cp0x.tonPending.v1` and TON
+  Connect's session `cp0x.tonconnect.*` (D11), the Settings sheet's
   overrides `cp0x.swap.settings.v1`, the connection mode and Custom endpoints `cp0x.swap.connection.v1`, Custom's venue
   keys `cp0x.swap.keys.v1`, D30; the tokens imported by address `cp0x.swap.tokens.v1`, D39, and the slippage chosen per
   pair `cp0x.swap.slippage.v1`, D58 — both memory only on an IPFS path gateway); every access in try/catch. One exception, not ours: once its modal was used, TON
