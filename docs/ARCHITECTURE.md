@@ -459,8 +459,10 @@ give-up, a new pick or a disconnect aborts that signal and the bridges close. Th
 `connecting` until a wallet connects (success: our connector's status change with a mainnet account, then
 `cp0x.tonWallet.v1`), or the viewer closes it (a quiet cancel, no error). Closing the modal does not end the modal's
 connect (fix 2026-12-17, a report from Brave on Android): on a phone the viewer approves in the wallet app while the
-page waits in the background, and the modal is often gone (closed by the viewer) before the answer arrives. Its
-connect keeps listening until the attempt's 5 minutes, counted from the pick, are up: by the timer and by the clock (a
+page waits in the background, and the modal is often gone (closed by the viewer) before the answer arrives. This
+holds only for a connect on one wallet's bridge (the viewer tapped that wallet): the universal QR or link listens on
+every bridge in the list, and its connect still ends with the modal, so a closed modal never keeps every bridge
+contacted. That connect keeps listening until the attempt's 5 minutes, counted from the pick, are up: by the timer and by the clock (a
 phone that slept doesn't advance timers; the listen ends when the page is shown again past the deadline, and an answer
 that arrives later is not taken, its session ended). A wallet that answers in time connects and is remembered like an
 attempt's. A late decline, or another network's account (the SDK refuses it and ends the session itself, reporting
@@ -468,8 +470,8 @@ both to error handlers only), is shown in the menu as an attempt's error, and th
 disconnect ends it too. `cp0x.tonPending.v1` holds when the attempt began, so a reload or another tab within those 5
 minutes (the browser reloaded the page while the viewer was in the wallet) listens again on the SDK's stored pending
 session, the connector alone, for what is left, but only while the SDK still holds that pending session
-(`cp0x.tonconnect.ton-connect-storage_bridge-connection`, `type: "http"`, no `connectEvent`, its `createdAt` within the
-deadline): otherwise the key goes, and TON Connect is not loaded. A wallet's error while the modal is open is
+(`cp0x.tonconnect.ton-connect-storage_bridge-connection`, `type: "http"`, one bridge in `connectionSource`, no
+`connectEvent`, its `createdAt` within the deadline): otherwise the key goes, and TON Connect is not loaded. A wallet's error while the modal is open is
 the modal's, and 2.4.4 shows little of it (review 2026-11-13): a decline only on its desktop screen for one wallet (with
 a retry), a wrong network on that screen and the phone's; a decline on its universal QR (what wide screens open on) or
 on a phone's screen changes nothing on the page — the attempt stays `connecting` until the viewer closes the modal (a

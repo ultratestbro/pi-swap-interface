@@ -8,9 +8,9 @@ import {injected, type CreateConnectorFn, type Storage} from "wagmi";
 import type {ControllerDeps} from "../../../src/wallets/controller";
 import {createWagmiConfig, wagmiParameters, type EvmChains} from "../../../src/wallets/evm/config";
 import type {LoadWalletConnect} from "../../../src/wallets/evm/walletConnect";
-import {memoryKeyValue, type KeyValue} from "../../../src/wallets/storage";
+import {memoryKeyValue, TONCONNECT_STORE_PREFIX, type KeyValue} from "../../../src/wallets/storage";
 import {createTronDiscovery, type TronDiscovery, type TronWindow} from "../../../src/wallets/tron/injected";
-import type {LoadTonConnect, LoadTonConnectUI, TonConnector, TonModalState, TonPicker, TonWalletLike} from "../../../src/wallets/ton/runtime";
+import {SDK_CONNECTION_KEY, type LoadTonConnect, type LoadTonConnectUI, type TonConnector, type TonModalState, type TonPicker, type TonWalletLike} from "../../../src/wallets/ton/runtime";
 import type {TonConnectRequest} from "../../../src/contracts/execution";
 
 export const OWNER = "0x1111111111111111111111111111111111111111" as Address;
@@ -403,7 +403,7 @@ export function fakeTonConnect(
  * modal's connects would carry (its view of the connector reads it then); `close()` is the viewer closing it. The real
  * one changes state a task later; this one at once.
  */
-export function fakeTonConnectUI() {
+export function fakeTonConnectUI(o: {kv?: KeyValue; universal?: boolean} = {}) {
   const listeners = new Set<(s: TonModalState) => void>();
   let state: TonModalState = {status: "closed", closeReason: null};
   const set = (next: TonModalState) => {
@@ -416,6 +416,10 @@ export function fakeTonConnectUI() {
   const picker: TonPicker = {
     openModal: vi.fn(async () => {
       modalSignals.push(built.at(-1)?.signal());
+      // The modal's connect stores the SDK's pending session: one wallet's bridge (tapped), or every bridge (universal QR).
+      const one = {bridgeUrl: "https://bridge.tonapi.io/bridge", universalLink: "https://app.tonkeeper.com/ton-connect"};
+      const connectionSource = o.universal ? [one, {bridgeUrl: "https://connect.ton.org/bridge", universalLink: "https://t.me/wallet"}] : one;
+      o.kv?.set(`${TONCONNECT_STORE_PREFIX}${SDK_CONNECTION_KEY}`, JSON.stringify({type: "http", connectionSource, sessionCrypto: "k", createdAt: Date.now()}));
       set({status: "opened", closeReason: null});
     }),
     closeModal: vi.fn(() => set({status: "closed", closeReason: "action-cancelled"})),

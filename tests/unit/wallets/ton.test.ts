@@ -90,8 +90,8 @@ describe("TON Connect connections", () => {
 
   it("connects an installed wallet through its JS bridge, without the modal, and hands getSigner a mainnet signer", async () => {
     const ton = fakeTonConnect();
-    const ui = fakeTonConnectUI();
     const kv = memoryKeyValue();
+    const ui = fakeTonConnectUI({kv: kv});
     const c = createWalletsController(controllerDeps({loadTonConnect: ton.load, loadTonConnectUI: ui.load, tonInjected: (k) => k === "tonkeeper", kv}));
     await c.connect("tonconnect:tonkeeper");
     expect(ton.sources).toEqual([{jsBridgeKey: "tonkeeper"}]);
@@ -123,8 +123,8 @@ describe("TON Connect connections", () => {
 
   it("opens TON Connect UI's modal, built once over the same connector, until a wallet picked there connects", async () => {
     const ton = fakeTonConnect({appName: "Tonhub"});
-    const ui = fakeTonConnectUI();
     const kv = memoryKeyValue();
+    const ui = fakeTonConnectUI({kv: kv});
     const c = createWalletsController(controllerDeps({loadTonConnect: ton.load, loadTonConnectUI: ui.load, kv}));
     const first = c.connect("tonconnect");
     await flush();
@@ -165,8 +165,8 @@ describe("TON Connect connections", () => {
 
   it("the viewer closing the modal ends the attempt quietly, its connect still listening; a new pick or a cancel from the app ends it", async () => {
     const ton = fakeTonConnect();
-    const ui = fakeTonConnectUI();
     const kv = memoryKeyValue();
+    const ui = fakeTonConnectUI({kv: kv});
     const c = createWalletsController(controllerDeps({loadTonConnect: ton.load, loadTonConnectUI: ui.load, kv}));
     const first = c.connect("tonconnect");
     await flush();
@@ -205,10 +205,34 @@ describe("TON Connect connections", () => {
     expect(c.getState()).toMatchObject({ton: null, connecting: null, error: null});
   });
 
+  it("a closed modal's universal QR (every bridge in the list) stops listening at once, as before; a reload doesn't resume it", async () => {
+    const ton = fakeTonConnect();
+    const kv = memoryKeyValue();
+    const ui = fakeTonConnectUI({kv, universal: true});
+    const c = createWalletsController(controllerDeps({loadTonConnect: ton.load, loadTonConnectUI: ui.load, kv}));
+    const first = c.connect("tonconnect");
+    await flush();
+    expect(kv.get(TON_PENDING_KEY)).not.toBeNull();
+    ui.close();
+    await first;
+    // Its connect is aborted: the SDK closes that session and its bridges.
+    expect(ui.modalSignals[0]!.aborted).toBe(true);
+    expect(kv.get(TON_PENDING_KEY)).toBeNull();
+    expect(c.getState()).toMatchObject({ton: null, connecting: null, error: null});
+
+    // A reload within the deadline with the universal session still stored loads nothing.
+    const at = Date.now();
+    const sdk = kv.get(`${TONCONNECT_STORE_PREFIX}${SDK_CONNECTION_KEY}`)!;
+    const none = fakeTonConnect();
+    createWalletsController(controllerDeps({loadTonConnect: none.load, kv: memoryKeyValue({[TON_PENDING_KEY]: String(at), [`${TONCONNECT_STORE_PREFIX}${SDK_CONNECTION_KEY}`]: sdk})})).start();
+    await flush();
+    expect(none.load).not.toHaveBeenCalled();
+  });
+
   it("connects a wallet that answers after the modal was closed, and remembers it; past the deadline it stops listening", async () => {
     const ton = fakeTonConnect({appName: "Tonhub"});
-    const ui = fakeTonConnectUI();
     const kv = memoryKeyValue();
+    const ui = fakeTonConnectUI({kv: kv});
     const c = createWalletsController(controllerDeps({loadTonConnect: ton.load, loadTonConnectUI: ui.load, kv}));
     const first = c.connect("tonconnect");
     await flush();
@@ -226,8 +250,8 @@ describe("TON Connect connections", () => {
 
     vi.useFakeTimers();
     try {
-      const ui2 = fakeTonConnectUI();
       const kv2 = memoryKeyValue();
+      const ui2 = fakeTonConnectUI({kv: kv2});
       const d = createWalletsController(controllerDeps({loadTonConnect: fakeTonConnect().load, loadTonConnectUI: ui2.load, kv: kv2}));
       const attempt = d.connect("tonconnect");
       await vi.advanceTimersByTimeAsync(60_000);
@@ -242,8 +266,8 @@ describe("TON Connect connections", () => {
 
       // A phone that slept doesn't advance timers: by the clock the deadline is past, and a late answer is not taken.
       const sleepy = fakeTonConnect();
-      const ui3 = fakeTonConnectUI();
       const kv3 = memoryKeyValue();
+      const ui3 = fakeTonConnectUI({kv: kv3});
       const e = createWalletsController(controllerDeps({loadTonConnect: sleepy.load, loadTonConnectUI: ui3.load, kv: kv3}));
       const third = e.connect("tonconnect");
       await vi.advanceTimersByTimeAsync(0);
@@ -264,8 +288,8 @@ describe("TON Connect connections", () => {
   it("a late decline or another network's account is shown in the menu, and the listen ends", async () => {
     // The SDK reports both to error handlers only (it disconnects a wrong network itself), never as a status change.
     const testnet = fakeTonConnect({chain: "-3", sdkNetworkCheck: true});
-    const ui = fakeTonConnectUI();
     const kv = memoryKeyValue();
+    const ui = fakeTonConnectUI({kv: kv});
     const c = createWalletsController(controllerDeps({loadTonConnect: testnet.load, loadTonConnectUI: ui.load, kv}));
     const first = c.connect("tonconnect");
     await flush();
@@ -278,8 +302,9 @@ describe("TON Connect connections", () => {
     expect(kv.get(TON_PENDING_KEY)).toBeNull();
 
     const declined = fakeTonConnect({reject: true});
-    const ui2 = fakeTonConnectUI();
-    const d = createWalletsController(controllerDeps({loadTonConnect: declined.load, loadTonConnectUI: ui2.load}));
+    const kv2 = memoryKeyValue();
+    const ui2 = fakeTonConnectUI({kv: kv2});
+    const d = createWalletsController(controllerDeps({loadTonConnect: declined.load, loadTonConnectUI: ui2.load, kv: kv2}));
     const second = d.connect("tonconnect");
     await flush();
     ui2.close();
@@ -292,8 +317,8 @@ describe("TON Connect connections", () => {
 
   it("a disconnect ends a late listen; a pick of an installed wallet never leaves one", async () => {
     const ton = fakeTonConnect();
-    const ui = fakeTonConnectUI();
     const kv = memoryKeyValue();
+    const ui = fakeTonConnectUI({kv: kv});
     const c = createWalletsController(controllerDeps({loadTonConnect: ton.load, loadTonConnectUI: ui.load, tonInjected: (k) => k === "tonkeeper", kv}));
     const first = c.connect("tonconnect");
     await flush();
@@ -315,7 +340,7 @@ describe("TON Connect connections", () => {
       const at = Date.now() - 60_000;
       /** The SDK's own record of its pending bridge session (BridgeConnectionStorage). */
       const sdkPending = (createdAt: number, extra: Record<string, unknown> = {}) => ({
-        [`${TONCONNECT_STORE_PREFIX}${SDK_CONNECTION_KEY}`]: JSON.stringify({type: "http", connectionSource: [], sessionCrypto: "k", createdAt, ...extra}),
+        [`${TONCONNECT_STORE_PREFIX}${SDK_CONNECTION_KEY}`]: JSON.stringify({type: "http", connectionSource: {bridgeUrl: "https://bridge.tonapi.io/bridge", universalLink: "https://app.tonkeeper.com/ton-connect"}, sessionCrypto: "k", createdAt, ...extra}),
       });
       const ton = fakeTonConnect({restorable: true});
       const ui = fakeTonConnectUI();

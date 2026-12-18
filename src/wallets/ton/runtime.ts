@@ -482,24 +482,29 @@ export function createTonRuntime(d: TonRuntimeDeps): TonRuntime {
   }
 
   /**
-   * A reload during a modal attempt (the browser reloaded the page while the viewer was in the wallet app): listen on
-   * the SDK's stored pending session again for what is left of the attempt's deadline. A pick of TON Connect or a
-   * disconnect ends it; so does a wallet's answer.
-   */
-  /**
    * How long ago the SDK stored its pending bridge session (a connect no wallet has answered yet), or null when it holds
-   * none: then a reload has nothing to listen for, and TON Connect isn't loaded.
+   * none, or holds one listening on several bridges: the universal QR or link, which listens on every bridge in the
+   * list. Only a session with one wallet's bridge (the viewer tapped that wallet) keeps listening once the modal is
+   * gone, or after a reload; the universal one ends with the modal, as it always did, so a closed modal doesn't keep
+   * every bridge contacted.
    */
   function sdkPendingAge(): number | null {
     try {
-      const s = JSON.parse(d.kv.get(`${TONCONNECT_STORE_PREFIX}${SDK_CONNECTION_KEY}`) ?? "null") as {type?: unknown; connectEvent?: unknown; createdAt?: unknown} | null;
+      const s = JSON.parse(d.kv.get(`${TONCONNECT_STORE_PREFIX}${SDK_CONNECTION_KEY}`) ?? "null") as {type?: unknown; connectEvent?: unknown; createdAt?: unknown; connectionSource?: unknown} | null;
       if (!s || s.type !== "http" || "connectEvent" in s || typeof s.createdAt !== "number") return null;
+      const src = Array.isArray(s.connectionSource) && s.connectionSource.length === 1 ? s.connectionSource[0] : s.connectionSource;
+      if (typeof src !== "object" || src === null || Array.isArray(src) || typeof (src as {bridgeUrl?: unknown}).bridgeUrl !== "string") return null;
       return now() - s.createdAt;
     } catch {
       return null;
     }
   }
 
+  /**
+   * A reload during a modal attempt (the browser reloaded the page while the viewer was in the wallet app): listen on
+   * the SDK's stored pending session again for what is left of the attempt's deadline. A pick of TON Connect or a
+   * disconnect ends it; so does a wallet's answer.
+   */
   async function resumePending(ms: number): Promise<void> {
     const ctl = new AbortController();
     listenLate(ctl, ms);
@@ -572,11 +577,12 @@ export function createTonRuntime(d: TonRuntimeDeps): TonRuntime {
         const latest = mine === attempts;
         if (latest) picking = null;
         const left = TON_CONNECT_WAIT_MS - (now() - begun);
-        // The viewer closed the modal: the attempt ends on the page, but its connect keeps listening until the deadline
-        // — on a phone the wallet's answer often comes after the modal is gone. Ended any other way without a wallet
+        // The viewer closed the modal: the attempt ends on the page, but a connect to the wallet they tapped keeps
+        // listening on its one bridge until the deadline — on a phone the wallet's answer often comes after the modal
+        // is gone (the universal QR's connect, on every bridge, ends with the modal). Ended any other way without a wallet
         // (a cancel, the deadline, an error, a newer attempt), the connect the SDK still holds ends too (the modal's
         // bridges close). Never after a connection — the SDK would close it.
-        if (latest && closed && !ctl.signal.aborted && left > 0) listenLate(ctl, left);
+        if (latest && closed && !ctl.signal.aborted && left > 0 && sdkPendingAge() !== null) listenLate(ctl, left);
         else {
           if (!connected) ctl.abort();
           if (!w && latest) d.kv.remove(TON_PENDING_KEY);
