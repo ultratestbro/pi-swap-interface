@@ -120,9 +120,15 @@ export interface ExecutePort {
   startSwap(input: StartSwapInput): Promise<string>;
   /** Live deposit address for a QR payer; the record (mode "deposit") is saved before this resolves. */
   issueDeposit(input: IssueDepositInput): Promise<DepositTicket>;
-  /** Read-only claim preview for a two-phase swap (null = attestation pending). */
-  previewClaim(id: string): Promise<ClaimPreview | null>;
-  /** Sends the claim from an EVM signer already on the destination chain; updates the record (claimHash, trackId). */
+  /**
+   * Read-only claim preview for a two-phase swap (null = attestation pending), checked against the swap. `claimer`: the
+   * connected Solana wallet that will pay a claim on Solana (D73).
+   */
+  previewClaim(id: string, claimer?: string): Promise<ClaimPreview | null>;
+  /**
+   * Sends the claim — from an EVM signer already on the destination chain, or a Solana claim from the connected Solana
+   * wallet that pays it; updates the record (claimHash, claimedAt, trackId).
+   */
   claimSwap(id: string, signer: SourceSigner): Promise<ClaimResult>;
   /**
    * Revokes one token approval from an EVM signer already on its network (D46: accounts/revoke.ts, the Approvals

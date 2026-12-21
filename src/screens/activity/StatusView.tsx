@@ -89,11 +89,14 @@ export function StatusView({id, wallets, onClose, onBack, onTryAgain, onConnect}
   // Nothing polls a `local.` maybe-sent record: the viewer settles it after looking at the wallet (never a retry offer).
   const untracked = isUntrackedMaybeSent(r);
 
-  // Who may claim: a connected wallet of the destination family that made the swap or receives it.
+  // Who may claim: a connected wallet of the destination family that made the swap or receives it. A claim into
+  // Solana (CCTP, D73) names no caller and mints to the recipient's USDC account whoever pays it, so any connected
+  // Solana wallet may send it — it pays the fee and the rent (a recipient pasted as an address included).
   const destFamily = toChain ? walletFamilyOf(toChain.family) : null;
   const conn = destFamily ? wallets[destFamily] : null;
   const same = (a: string, b: string) => (destFamily === "evm" ? a.toLowerCase() === b.toLowerCase() : a === b);
-  const owner = !!conn && (same(conn.address, payerOf(r.accountId)) || same(conn.address, r.recipient));
+  const solanaClaim = toChain?.family === "solana";
+  const owner = !!conn && (solanaClaim || same(conn.address, payerOf(r.accountId)) || same(conn.address, r.recipient));
 
   async function refresh() {
     setBusy("refresh");
@@ -105,8 +108,9 @@ export function StatusView({id, wallets, onClose, onBack, onTryAgain, onConnect}
     setError(null);
     setBusy("claim");
     try {
-      // Read-only: what the claim will call, shown before the wallet is asked.
-      const tx = await ports.execute.previewClaim(r!.trackId ?? r!.id);
+      // Read-only: what the claim will call, shown before the wallet is asked. A claim on Solana is built for the
+      // wallet that pays it (its fee payer) and checked against the swap before it is shown.
+      const tx = await ports.execute.previewClaim(r!.trackId ?? r!.id, solanaClaim ? conn?.address : undefined);
       if (tx) setPreview(tx);
       else setError("The claim isn't ready yet — the attestation is still pending. Try again in a minute.");
     } catch (e) {
@@ -196,7 +200,9 @@ export function StatusView({id, wallets, onClose, onBack, onTryAgain, onConnect}
         <div className={s.confirm} role="group" aria-label="Confirm the claim" data-testid="swap-claim-confirm">
           <Text variant="bodyStrong">{`Claim ${r.toSymbol} on ${toChain.name}`}</Text>
           <Text as="p" variant="small" color="var(--ink2)" selectable>
-            {`Calls ${shortAddress(preview.to, 8, 6)} on ${toChain.name} to mint your ${r.toSymbol} to ${shortAddress(r.recipient, 8, 6)}. You pay the network fee in ${toNative}.`}
+            {preview.kind === "call"
+              ? `Calls ${shortAddress(preview.to, 8, 6)} on ${toChain.name} to mint your ${r.toSymbol} to ${shortAddress(r.recipient, 8, 6)}. You pay the network fee in ${toNative}.`
+              : `Sends a ${toChain.name} transaction to Circle's CCTP that mints your ${r.toSymbol} to ${shortAddress(r.recipient, 8, 6)}, paid by ${shortAddress(conn?.address ?? "", 8, 6)}: the network fee, plus up to 0.003 ${toNative} of rent for the accounts it opens.`}
           </Text>
           <div className={s.confirmButtons}>
             <Button kind="secondary" title="Cancel" onClick={() => setPreview(null)} disabled={busy === "claim"} />
@@ -213,7 +219,7 @@ export function StatusView({id, wallets, onClose, onBack, onTryAgain, onConnect}
         {r.status === "action-required" && !owner ? (
           <>
             <Text as="p" variant="meta" color="var(--amber)">
-              Connect the wallet that made this swap to claim it.
+              {solanaClaim ? `Connect a ${toName} wallet to claim it — it pays the network fee and up to 0.003 ${toNative} of rent.` : "Connect the wallet that made this swap to claim it."}
             </Text>
             {destFamily ? <Button block kind="secondary" title="Connect wallet" icon="wallet" iconPosition="left" onClick={() => onConnect(destFamily)} /> : null}
           </>

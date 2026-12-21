@@ -716,14 +716,18 @@ export const demoExecutePort: ExecutePort = {
   async previewClaim(id: string): Promise<ClaimPreview | null> {
     await sleep(500);
     const r = recordList().find((x) => x.id === id);
-    return r ? {chain: r.toChain, to: "0x81D40F21F12A8F0E3252Bccb954D722d4c464B64", data: "0x57ecfd28", value: 0n} : null;
+    if (!r) return null;
+    // A claim into Solana (D73) is a Solana transaction the connected Solana wallet pays; the demo never builds one.
+    return r.toChain.startsWith("solana:")
+      ? {chain: r.toChain, kind: "serialized", serializedTx: "AA=="}
+      : {chain: r.toChain, kind: "call", to: "0x81D40F21F12A8F0E3252Bccb954D722d4c464B64", data: "0x57ecfd28", value: 0n};
   },
   async claimSwap(id: string): Promise<ClaimResult> {
     await sleep(1500);
     const r = recordList().find((x) => x.id === id);
     const hash = fakeHash();
     const next = `${id}.${hash}`;
-    if (r) patchRecord(id, (x) => ({...x, status: "pending", claimHash: hash, trackId: next, updatedAt: Date.now()}));
+    if (r) patchRecord(id, (x) => ({...x, status: "pending", claimHash: hash, claimedAt: Date.now(), trackId: next, updatedAt: Date.now()}));
     setTimeout(() => patchRecord(id, (x) => ({...x, status: "completed", updatedAt: Date.now()})), 4000);
     return {hash, chain: r?.toChain ?? "eip155:8453", id: next};
   },

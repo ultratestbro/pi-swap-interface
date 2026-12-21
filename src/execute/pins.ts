@@ -11,6 +11,10 @@
  * swap (gate.ts permit2Problem; deadline at most the package's ZEROEX_MAX_PERMIT_SECONDS). Across: its pinned
  * SpokePools, as call target and spender (`acrossPins`).
  *
+ * CCTP (D73): its TokenMessengerV2 as call target and spender; a burn to or from Solana is also decoded by the package's
+ * own cctpVerifyQuote against the review (gate.ts cctpSolanaProblem) — the EVM depositForBurn, and the Solana
+ * deposit_for_burn, which is the only payment it makes from Solana. Its claims are checked in claim.ts.
+ *
  * NEAR Intents only ever pays a per-quote deposit address (nothing to pin: the "deposit" rule); Jupiter is a Solana
  * transaction the SDK account guards itself; Omniston's only spenders are its audited order protocols (swap's
  * `orderSpender`, so this file never imports the Omniston package — it stays out of the main bundle).
@@ -53,7 +57,7 @@ import {LAYERSWAP_DEPOSITORY} from "@anywalletkit/protocol-swap2-layerswap/confi
 import {oneInchPins} from "@anywalletkit/protocol-swap2-1inch/router";
 import {nordsternPins} from "@anywalletkit/protocol-swap2-nordstern/router";
 import {appProviders, layerswapDepositoryServes, orderSpender, zeroExServes, zeroExSettlers} from "../swap";
-import {nordsternProblem, type TronRule, type VenueRule} from "./gate";
+import {cctpSolanaProblem, nordsternProblem, type TronRule, type VenueRule} from "./gate";
 
 type Pins = Pick<RemotePins, "callTargets" | "spenders">;
 
@@ -99,7 +103,10 @@ const layerswapGatePins: Pins = {
 export const VENUE_RULES: Readonly<Record<string, VenueRule>> = {
   lifi: pinned(lifiPins),
   relay: pinned(relayPins),
-  cctp: pinned(cctpPins),
+  // CCTP: the pinned TokenMessengerV2 (call target and spender); between EVM and Solana (cctp 0.7, D73) the burn itself
+  // is then decoded by the package's cctpVerifyQuote and held to the review — the EVM depositForBurn (`check`) and the
+  // Solana deposit_for_burn (`solana`, the only way it is paid from Solana) alike (gate.ts cctpSolanaProblem).
+  cctp: {kind: "pins", pins: cctpPins, check: cctpSolanaProblem, solana: cctpSolanaProblem},
   usdt0: pinned(usdt0Pins),
   stargate: pinned(stargateGatePins),
   chainflip: pinned(chainflipPins),

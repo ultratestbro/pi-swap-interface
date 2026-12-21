@@ -80,9 +80,13 @@ export function reviewRows({
   const eta = etaLabel(route.etaSeconds);
   // The route by its name ("Circle CCTP · Standard", D47); the trust badge and its text speak of the venue.
   const title = routeName(route.provider, route.routeId);
+  // CCTP between EVM and Solana (D73): a claim on Solana is a Solana transaction the paying wallet sends (its fee plus
+  // the rent of the accounts it opens); a burn from Solana writes its message into a new account whose rent stays locked.
+  const cctpIntoSolana = route.provider === "cctp" && cross && to.family === "solana";
+  const cctpFromSolana = route.provider === "cctp" && cross && from.family === "solana";
   const routeNote = [
     eta === "—" ? null : eta,
-    TWO_PHASE.has(route.provider) && cross ? "claim on arrival" : null,
+    TWO_PHASE.has(route.provider) && cross ? (cctpIntoSolana ? "claim on arrival, up to 0.003 SOL" : "claim on arrival") : null,
     route.limitOrder ? `via a ${name} limit order` : null,
   ]
     .filter(Boolean)
@@ -133,12 +137,19 @@ export function reviewRows({
     {
       k: "Fees",
       v: route.feeUsd > 0 ? formatUsd(route.feeUsd) : "In the price",
-      note:
-        route.gasUsd !== null
+      note: cctpFromSolana
+        ? `+ network fee and ≈ 0.0015 ${nativeSymbol} rent that stays locked`
+        : route.gasUsd !== null
           ? `+ ${gasBound(route.gasUsd, route.gasEstimated)} in ${nativeSymbol}`
           : route.gasless
             ? "no gas — a solver sends it"
             : `+ network fee in ${nativeSymbol}`,
+      ...(cctpFromSolana
+        ? {
+            tip: "CCTP's burn from Solana writes its message into a new account, and your wallet pays its rent (about 0.0015 SOL). Circle lets the sender reclaim it 5 days after the burn; this page doesn't do that step.",
+          }
+        : {}),
+      testId: "swap-review-fees",
     },
     ...(route.nativeFee > 0n && native
       ? [

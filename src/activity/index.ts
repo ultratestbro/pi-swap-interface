@@ -35,6 +35,7 @@ export {
   SOURCE_REVERTED_TEXT,
   statusView,
   STUCK_MS,
+  CLAIM_SETTLE_MS,
   swapIncident,
   swapSteps,
   upsert,

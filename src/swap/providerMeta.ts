@@ -204,10 +204,13 @@ const SAME_CHAIN_VENUES: ReadonlySet<string> = new Set(["lifi", "uniswap", "curv
 const isSymbol = (x: ScopeSide, ...names: string[]) => names.includes(x.symbol.toUpperCase());
 
 /**
- * Where the protocol itself goes beyond what its module serves here: CCTP to Solana; USDT0 out of Tron or TON (not
- * built in usdt0 0.5.0).
+ * Where the protocol itself goes beyond what its module serves here: USDT0 out of Tron or TON (not built in usdt0
+ * 0.5.0). CCTP serves all of its networks since cctp 0.7 (Solana, D73).
  */
-const BEYOND_MODULE: Readonly<Record<"cctp" | "usdt0", ReadonlySet<string>>> = {cctp: new Set(["solana"]), usdt0: new Set(["tron", "ton"])};
+const BEYOND_MODULE: Readonly<Record<"cctp" | "usdt0", ReadonlySet<string>>> = {cctp: new Set(), usdt0: new Set(["tron", "ton"])};
+
+/** Families a one-coin bridge serves here besides EVM: CCTP's Solana (domain 5, D73). */
+const SERVED_BEYOND_EVM: Readonly<Record<"cctp" | "usdt0", ReadonlySet<string>>> = {cctp: new Set(["solana"]), usdt0: new Set()};
 
 /**
  * Non-EVM destinations a module reaches from some EVM networks only: USDT0's Legacy Mesh into TON and Tron
@@ -219,12 +222,14 @@ const INTO_FROM: Readonly<Partial<Record<"cctp" | "usdt0", Readonly<Record<strin
 };
 
 /**
- * A one-coin bridge (CCTP: USDC, USDT0: USDT), by the first reason that holds: a network outside EVM ("yet" where the
- * protocol reaches it but its module doesn't, or the networks it reaches it from), the same network, another coin, then
- * a network the module doesn't list. CCTP covers EVM networks only (19); USDT0 its 16 EVM deployments plus the mesh.
+ * A one-coin bridge (CCTP: USDC, USDT0: USDT), by the first reason that holds: a network it doesn't serve ("yet" where
+ * the protocol reaches it but its module doesn't, or the networks it reaches it from), the same network, another coin,
+ * then a network the module doesn't list. CCTP covers its 19 EVM networks and Solana; USDT0 its 16 EVM deployments plus
+ * the mesh.
  */
 function bridgeScope(provider: "cctp" | "usdt0", coin: string, symbols: readonly string[], from: ScopeSide, to: ScopeSide): string {
-  const outside = from.family !== "evm" ? from : to.family !== "evm" ? to : null;
+  const served = (x: ScopeSide) => x.family === "evm" || SERVED_BEYOND_EVM[provider].has(x.family);
+  const outside = !served(from) ? from : !served(to) ? to : null;
   if (outside) {
     const name = chainByCaip2Web(outside.caip2)?.name ?? outside.family;
     const into = outside === to ? INTO_FROM[provider]?.[to.family] : undefined;

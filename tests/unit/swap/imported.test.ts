@@ -107,7 +107,8 @@ describe("venueScope with an imported token", () => {
   it("keeps a listed-only venue's network reason: the import isn't why it can't serve these networks", () => {
     // SOL → an imported mint on Solana: none of these swaps within Solana, whatever the token.
     expect(venueScope("omniston", SOL, CASH)).toBe("Doesn't cover these networks");
-    expect(venueScope("cctp", SOL, CASH)).toBe("Solana isn't supported here yet");
+    // CCTP serves Solana since cctp 0.7 (D73): within it, a bridge only bridges.
+    expect(venueScope("cctp", SOL, CASH)).toBe("Between networks only");
     expect(venueScope("usdt0", SOL, CASH)).toBe("Solana isn't supported here");
     expect(venueScope("symbiosis", SOL, CASH)).toBe("Solana isn't supported here");
     for (const v of ["thorchain", "chainflip", "near_intents"]) expect(venueScope(v, SOL, CASH), v).toBe("Between networks only");

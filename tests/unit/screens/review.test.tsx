@@ -14,7 +14,7 @@ import type {AppPorts} from "../../../src/contracts/ports";
 import type {WebRoute} from "../../../src/contracts/routes";
 import {INTERRUPTED_TEXT, newRecord} from "../../../src/activity";
 import {DEMO_EVM_ADDRESS, demoPorts, demoSnapshot, demoSwapTokens} from "../../../src/mocks";
-import {BACKGROUND_AFTER_MS, ReviewSheet, afterConfirm, walletSteps} from "../../../src/screens/review/ReviewSheet";
+import {BACKGROUND_AFTER_MS, CLAIM_SOL_MIN, ReviewSheet, afterConfirm, claimSolProblem, walletSteps} from "../../../src/screens/review/ReviewSheet";
 import {reviewRows} from "../../../src/screens/review/rows";
 import {Toaster, TxReviewCard} from "../../../src/ui";
 
@@ -217,6 +217,41 @@ describe("the review's rows (D34)", () => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+});
+
+describe("CCTP between EVM and Solana (D73)", () => {
+  const SOL_ADDR = "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk";
+  const usdcSol = {...to, key: "solana:epjfwdd5aufqssqem2qn1xzybapc8g4wegggkzwytdt1v", chain: "solana", caip2: "solana:mainnet", chainName: "Solana", family: "solana" as const, owner: SOL_ADDR};
+  const usdcSolSrc = {...usdcSol, owner: SOL_ADDR};
+  const sol = (amount: bigint, balance: "loaded" | "loading" | "error" = "loaded") => ({balance, amount: amount.toString()});
+  const cctpRoute = {provider: "cctp"};
+
+  it("blocks Confirm into Solana without a Solana wallet to pay the claim, or with too little SOL in it", () => {
+    expect(CLAIM_SOL_MIN).toBe(1_500_000n);
+    expect(claimSolProblem(cctpRoute, from, usdcSol, null, undefined)).toMatch(/connect one first/);
+    expect(claimSolProblem(cctpRoute, from, usdcSol, {address: SOL_ADDR}, sol(CLAIM_SOL_MIN - 1n))).toMatch(/costs about 0\.0015 SOL .* add SOL/);
+    expect(claimSolProblem(cctpRoute, from, usdcSol, {address: SOL_ADDR}, sol(CLAIM_SOL_MIN))).toBeNull();
+    // A balance not read yet doesn't block (the claim's own simulation still refuses a wallet that can't pay).
+    expect(claimSolProblem(cctpRoute, from, usdcSol, {address: SOL_ADDR}, sol(0n, "loading"))).toBeNull();
+    // Paid out to a pasted Solana address: the connected Solana wallet still pays the claim, whoever receives.
+    const pasted = {...usdcSol, owner: null};
+    expect(claimSolProblem(cctpRoute, from, pasted, null, undefined)).toMatch(/connect one first/);
+    // Not CCTP, not into Solana, or from Solana: nothing to claim on Solana.
+    expect(claimSolProblem({provider: "lifi"}, from, usdcSol, null, undefined)).toBeNull();
+    expect(claimSolProblem(cctpRoute, from, to, null, undefined)).toBeNull();
+    expect(claimSolProblem(cctpRoute, usdcSolSrc, to, null, undefined)).toBeNull();
+  });
+
+  it("says what the Solana side costs: the claim's rent into Solana, the burn's locked rent from it", () => {
+    const ETH = {symbol: "ETH", decimals: 18};
+    const into = reviewRows({req: {...req, to: usdcSol, recipient: SOL_ADDR}, route, from, to: usdcSol, native: ETH, slippage: ""});
+    expect(into.find((x) => x.k === "Route")?.note).toBe("~45 s · claim on arrival, up to 0.003 SOL");
+    const SOL = {symbol: "SOL", decimals: 9};
+    const out = reviewRows({req: {...req, from: usdcSolSrc, refundAddress: SOL_ADDR}, route: {...route, gasUsd: null}, from: usdcSolSrc, to, native: SOL, slippage: ""});
+    expect(out.find((x) => x.k === "Fees")).toMatchObject({note: "+ network fee and ≈ 0.0015 SOL rent that stays locked", testId: "swap-review-fees"});
+    expect(out.find((x) => x.k === "Fees")?.tip).toMatch(/reclaim it 5 days after the burn/);
+    expect(out.find((x) => x.k === "Route")?.note).toBe("~45 s · claim on arrival");
+  });
 });
 
 describe("afterConfirm", () => {

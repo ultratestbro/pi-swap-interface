@@ -318,12 +318,29 @@ describe("buildProviders: options", () => {
     expect(lastConfig(relayProvider).baseUrl).toBe("https://api.relay.link");
   });
 
-  it("CCTP gets ONE first runtime RPC for every Circle EVM domain", () => {
+  it("CCTP gets ONE first runtime RPC for every Circle EVM domain, and Solana's (D73)", () => {
     buildProviders(DEFAULT_RUNTIME_CONFIG, stores(true));
     const rpc = lastConfig(cctpProvider).rpcUrls as Record<string, string>;
-    expect(Object.keys(rpc).sort()).toEqual(Object.keys(CCTP_DOMAINS).sort());
+    expect(Object.keys(rpc).sort()).toEqual([...Object.keys(CCTP_DOMAINS), "solana:mainnet"].sort());
+    // Without rpcUrls["solana:mainnet"] the module offers no Solana route at all.
+    expect(rpc["solana:mainnet"]).toBe(DEFAULT_RUNTIME_CONFIG.solanaRpc[0]);
     expect(rpc["eip155:8453"]).toBe(DEFAULT_RUNTIME_CONFIG.evmRpc[8453]![0]);
     expect(lastConfig(cctpProvider).mode).toBe("auto");
+  });
+
+  it("CCTP's Solana RPC falls back through the rest of the runtime Solana list (its fetchImpl)", async () => {
+    const config = {...DEFAULT_RUNTIME_CONFIG, solanaRpc: ["https://sol-a.example", "https://sol-b.example"]};
+    buildProviders(config, stores(true), {});
+    const {rpcUrls, fetchImpl} = lastConfig(cctpProvider) as {rpcUrls: Record<string, string>; fetchImpl: typeof fetch};
+    expect(rpcUrls["solana:mainnet"]).toBe("https://sol-a.example");
+    const seen: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      seen.push(String(input));
+      return new Response("{}", {status: String(input) === "https://sol-a.example" ? 429 : 200});
+    });
+    expect((await fetchImpl("https://sol-a.example", {method: "POST", body: "{}"})).status).toBe(200);
+    expect(seen).toEqual(["https://sol-a.example", "https://sol-b.example"]);
+    vi.restoreAllMocks();
   });
 
   it("CCTP's one RPC per chain falls back through the rest of that chain's list (its fetchImpl), Circle's API untouched", async () => {

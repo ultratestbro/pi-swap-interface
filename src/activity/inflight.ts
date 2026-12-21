@@ -34,7 +34,7 @@ const mmss = (ms: number) => {
 /** How a record reads in the drawer and the status sheet. `now` only moves a QR deposit's countdown. */
 export function statusView(
   r: Pick<SwapRecord, "status" | "toSymbol" | "maybeSent"> &
-    Partial<Pick<SwapRecord, "id" | "stage" | "fromSymbol" | "error" | "approved" | "provider" | "mode" | "deposit" | "sourceHash" | "order">>,
+    Partial<Pick<SwapRecord, "id" | "stage" | "fromSymbol" | "error" | "approved" | "provider" | "mode" | "deposit" | "sourceHash" | "order" | "toChain">>,
   toChainName: string,
   now: number = Date.now(),
 ): StatusView {
@@ -104,7 +104,10 @@ export function statusView(
       return {
         label: "Claim needed",
         tone: "action",
-        detail: `The transfer is attested. Claim your ${r.toSymbol} on ${toChainName} to finish — it costs a little gas there.`,
+        // A claim on Solana (CCTP into Solana, D73) is a Solana transaction the paying wallet sends: its fee and the rent of the accounts it opens.
+        detail: `The transfer is attested. Claim your ${r.toSymbol} on ${toChainName} to finish — ${
+          r.toChain?.startsWith("solana:") ? "it costs the network fee and up to 0.003 SOL of account rent there" : "it costs a little gas there"
+        }.`,
       };
     case "completed":
       return {label: "Completed", tone: "ok", detail: `${r.toSymbol} arrived on ${toChainName}.`};
@@ -204,14 +207,23 @@ export const duePolls = (list: readonly SwapRecord[], now = Date.now()): SwapRec
     return at !== null && at <= now;
   });
 
+/**
+ * A claim just sent may not show in the status yet: a Solana claim lives one blockhash (~90 s), and the venue reads an
+ * unknown signature as "claim again" (cctp 0.7). For this long after a claim was sent, a status still asking for the
+ * claim reads as pending, so the Claim button doesn't flash back and invite a second one (D73).
+ */
+export const CLAIM_SETTLE_MS = 90_000;
+
 /** A status poll's answer folded into the record. */
 export function applyStatus(
   r: SwapRecord,
-  status: SwapStatus,
+  answered: SwapStatus,
   txs: readonly {hash: string; type?: string}[] = [],
   now = Date.now(),
   depositReceived = false,
 ): SwapRecord {
+  const settling = answered === "action-required" && r.claimedAt !== undefined && now - r.claimedAt < CLAIM_SETTLE_MS;
+  const status: SwapStatus = settling ? "pending" : answered;
   const dest = txs.find((t) => t.type === "destination")?.hash;
   return {
     ...r,
@@ -312,6 +324,7 @@ export function parseStored(raw: string | null | undefined): SwapRecord[] {
       status: asStatus(t.status),
       ...(s(t.destHash) ? {destHash: t.destHash} : {}),
       ...(s(t.claimHash) ? {claimHash: t.claimHash} : {}),
+      ...(n(t.claimedAt) ? {claimedAt: t.claimedAt} : {}),
       ...(s(t.trackId) ? {trackId: t.trackId} : {}),
       createdAt: t.createdAt,
       updatedAt: n(t.updatedAt) ? t.updatedAt : t.createdAt,

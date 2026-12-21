@@ -30,7 +30,10 @@
  */
 import {decodeFunctionData, encodeFunctionData, erc20Abi} from "viem";
 import type {Swap2ExecutionPlan} from "@anywalletkit/protocol-swap2-core/swap2/base";
-import type {RemotePins} from "@anywalletkit/protocol-swap2-core/types";
+import type {Quote, QuoteParams, RemotePins} from "@anywalletkit/protocol-swap2-core/types";
+import {cctpVerifyQuote} from "@anywalletkit/protocol-swap2-cctp/provider";
+import {FINALITY_FAST, FINALITY_STANDARD, cctpEndpoint, isSolanaEndpoint} from "@anywalletkit/protocol-swap2-cctp/config";
+import {solanaIntentId} from "@anywalletkit/protocol-swap2-cctp/solana";
 import {PERMIT2_ADDRESS, PERMIT2_TRANSFER_TYPES, appendPermit2Signature} from "@anywalletkit/protocol-swap2-core/util";
 import {GPV2_ORDER_FIELDS, GPV2_VAULT_RELAYER, assertGpv2Order, assertGpv2Permit, isGpv2Order, readPermit2WitnessOrder, samePermit2WitnessOrder} from "@anywalletkit/protocol-swap2-core";
 import {FUSION_DOMAIN_NAME, FUSION_DOMAIN_VERSION, FUSION_ORDER_TYPES, MAKER_TRAITS, checkFusionOrder} from "@anywalletkit/protocol-swap2-1inch/fusion";
@@ -472,7 +475,18 @@ export function checkPlan(plan: Swap2ExecutionPlan, r: ReviewedSwap): string | n
  *   (gpv2Problem), the canonical vault relayer as the only spender, by approval or by EIP-2612 permit.
  */
 export type VenueRule =
-  | {kind: "pins"; pins: Pick<RemotePins, "callTargets" | "spenders">; permit2?: {maxSeconds: number}; check?: (plan: Swap2ExecutionPlan, r: ReviewedSwap) => string | null}
+  | {
+      kind: "pins";
+      pins: Pick<RemotePins, "callTargets" | "spenders">;
+      permit2?: {maxSeconds: number};
+      check?: (plan: Swap2ExecutionPlan, r: ReviewedSwap) => string | null;
+      /**
+       * The venue's own reader of its Solana source (CCTP's deposit_for_burn, D73), run on every plan from Solana: such a
+       * venue pays from Solana only by a provider-built transaction that this reader holds to the review — a bare SOL
+       * send or SPL transfer is refused. A venue without it keeps the SDK account's guard alone on Solana.
+       */
+      solana?: (plan: Swap2ExecutionPlan, r: ReviewedSwap) => string | null;
+    }
   | {kind: "deposit"}
   | {kind: "gpv2"}
   /** UniswapX (D70): a Permit2 witness order to a pinned reactor; approvals to Permit2 only. */
@@ -608,6 +622,8 @@ export function checkPlanBrowser(plan: Swap2ExecutionPlan, r: ReviewedSwap, venu
     if (plan.approvals.length) return "an approval on a network that has none";
     if (s.kind === "call" && (s.memo !== undefined || s.cellBody)) return "a payload this network doesn't carry";
     if (s.kind === "token-transfer" && s.memo !== undefined) return "a memo the review didn't show";
+    // A venue with its own Solana reader (CCTP, D73) pays from Solana only by the transaction that reader holds to the review.
+    if (venue?.kind === "pins" && venue.solana) return s.kind === "serialized" ? venue.solana(plan, r) : "a Solana payment this venue never makes";
   }
   if (ns === "tron") return checkTronPlan(plan, r, tron);
   if (ns === "ton") return checkTonPlan(plan, r, tonBody);
@@ -660,6 +676,87 @@ export function checkPlanBrowser(plan: Swap2ExecutionPlan, r: ReviewedSwap, venu
   if (s.kind === "call" && s.data !== undefined) return `a contract call from a venue the app has no pins for (${plan.provider})`;
   if (s.kind === "typed-order") return `an order signature from a venue the app has no pins for (${plan.provider})`;
   return null;
+}
+
+const CCTP_THRESHOLD: Readonly<Record<string, number>> = {fast: FINALITY_FAST, standard: FINALITY_STANDARD};
+
+/**
+ * A CCTP plan between EVM and Solana (cctp 0.7, D73), or null; EVM ↔ EVM is left to its pins as before. The burn
+ * itself — the EVM source's `depositForBurn` calldata, or the Solana source's serialized `deposit_for_burn` — is decoded
+ * by the package's own `cctpVerifyQuote`, held to the REVIEW and not to the quote it came with: the request and the
+ * quote it is checked as are rebuilt here from the reviewed route (its networks, USDC on both, the amount, the
+ * recipient, the reviewed minimum as the floor, the reviewed Fast / Standard pick and the intent id that names them),
+ * with only the plan's burn bytes and its own `minDestAmount` taken from the plan. So the burn must be exactly the
+ * reviewed amount of the source domain's native USDC, to the reviewed recipient (its USDC token account when it is a
+ * Solana wallet; left-padded when it is an EVM address), on the destination's domain, with no destination caller, at
+ * the reviewed finality, and with a `maxFee` that leaves at least the reviewed minimum. From EVM: one call to the
+ * pinned TokenMessengerV2 with no value, the approval to it (the pins hold it too). From Solana: no lookup table,
+ * signed by the reviewed wallet (fee payer, unsigned yet) and the burn's event account (a valid signature) and nobody
+ * else, the compute budget at most the package's units and price, then deposit_for_burn on TokenMessengerMinterV2 with
+ * the wallet's USDC account and CCTP's own PDAs. The SDK account then simulates it and holds what may leave the wallet
+ * (the input, and SOL for the fee and the event account's rent).
+ */
+export function cctpSolanaProblem(plan: Swap2ExecutionPlan, r: ReviewedSwap): string | null {
+  if (!plan.fromChain.startsWith("solana:") && !plan.destChain.startsWith("solana:")) return null;
+  const src = cctpEndpoint(plan.fromChain);
+  const dst = cctpEndpoint(plan.destChain);
+  if (!src || !dst || src === dst) return "a CCTP transfer between networks it doesn't pin";
+  const threshold = r.routeId !== undefined ? CCTP_THRESHOLD[r.routeId] : undefined;
+  if (threshold === undefined) return "a CCTP transfer without the Fast or Standard route you reviewed";
+  if (isSolanaEndpoint(src) ? r.fromContract !== src.usdc : !same(r.fromContract ?? undefined, src.usdc)) return "a CCTP burn of another token than the source network's USDC";
+  const s = plan.source;
+  let txRequest: NonNullable<Quote["txRequest"]>;
+  if (s.kind === "serialized") txRequest = {serializedTx: s.serializedTx, value: "0"};
+  else if (s.kind === "call")
+    txRequest = {
+      to: s.to,
+      ...(s.data !== undefined ? {data: s.data} : {}),
+      value: s.value.toString(),
+      ...(s.chainId !== undefined ? {chainId: s.chainId} : {}),
+      // The spender the review showed (checkPlan holds the plan's approvals to it, the pins to the TokenMessengerV2).
+      ...(r.approvalSpender ? {approvalAddress: r.approvalSpender} : {}),
+    };
+  else return "a CCTP payment that isn't its burn";
+  let intentId: string;
+  try {
+    intentId = solanaIntentId(src, dst, threshold, r.recipient, r.amountIn);
+  } catch {
+    return "the recipient isn't an address on the destination network";
+  }
+  const params: QuoteParams = {
+    sourceChain: plan.fromChain,
+    sourceToken: "USDC",
+    destChain: plan.destChain,
+    destToken: r.destToken,
+    amountIn: r.amountIn.toString(),
+    minAmountOut: r.minOut.toString(),
+    destAddress: r.recipient,
+    sender: r.refundAddress,
+    dry: false,
+    routeId: r.routeId!,
+  };
+  const quote: Quote = {
+    provider: "cctp",
+    routeId: r.routeId!,
+    intentId,
+    depositAddress: "",
+    depositMemo: null,
+    txRequest,
+    sourceAmount: plan.sourceAmount.toString(),
+    destAmount: plan.destAmount.toString(),
+    minDestAmount: plan.minDestAmount.toString(),
+    feeUsd: 0,
+    etaSeconds: null,
+    reliability: 1,
+    validUntilMs: plan.validUntilMs,
+  };
+  let why: string | null;
+  try {
+    why = cctpVerifyQuote(params, quote);
+  } catch {
+    why = "the burn can't be read";
+  }
+  return why === null ? null : `the CCTP burn isn't the one you reviewed (${why.replace(/^cctp:\s*/, "")})`;
 }
 
 /**

@@ -86,6 +86,28 @@ export function afterConfirm(r: SwapRecord, toChainName: string): {step: "status
   return r.status !== "submitting" || r.sourceHash ? {step: "status"} : null;
 }
 
+/** The SOL a claim into Solana needs in the paying wallet: today's rent of its accounts (~0.0011 SOL) and the fee, with room (D73). */
+export const CLAIM_SOL_MIN = 1_500_000n;
+
+/**
+ * Why CCTP into Solana can't be confirmed, or null (D73): its claim is a Solana transaction the connected Solana wallet
+ * signs and pays (the network fee plus up to 0.003 SOL of rent). Without one, or with less than CLAIM_SOL_MIN SOL in it
+ * once its balance is read, the USDC would sit burnt with no way to claim it from this page. A recipient pasted as an
+ * address doesn't change who pays: the claim mints to it whichever Solana wallet sends it.
+ */
+export function claimSolProblem(
+  route: Pick<WebRoute, "provider"> | null | undefined,
+  from: Pick<SwapDraft["req"]["from"], "caip2" | "family">,
+  to: Pick<SwapDraft["req"]["to"], "caip2" | "family">,
+  solana: {address: string} | null,
+  sol: Pick<SwapDraft["req"]["from"], "balance" | "amount"> | undefined,
+): string | null {
+  if (route?.provider !== "cctp" || to.family !== "solana" || from.caip2 === to.caip2) return null;
+  if (!solana) return "The USDC is claimed on Solana by a transaction your Solana wallet pays (about 0.0015 SOL) — connect one first.";
+  if (sol?.balance === "loaded" && BigInt(sol.amount) < CLAIM_SOL_MIN) return "Claiming the USDC on Solana costs about 0.0015 SOL from your Solana wallet — add SOL to it first.";
+  return null;
+}
+
 /** What a demo scene makes the review do by itself (src/screens/scenes.ts). */
 export type ReviewAutoAction = "none" | "confirm" | "error" | "issue" | "expired";
 
@@ -154,7 +176,8 @@ export function ReviewSheet({open, draft, tokens, wallets, slippage, onClose, on
     (short > 0n && route && native
       ? `Not enough ${native.symbol}: the bridge fee (${amountText(route.nativeFee, native.decimals, native.symbol)}) is paid on top${from.contract === null ? " of the amount" : ""} — ${amountText(short, native.decimals, native.symbol)} short${from.contract === null ? ". MAX with this route leaves room for it" : ""}`
       : null) ??
-    (uncapped && native ? uncappedFeeText(native.symbol) : null);
+    (uncapped && native ? uncappedFeeText(native.symbol) : null) ??
+    claimSolProblem(route, from, to, wallets.solana, tokens.byKey.get("solana:native"));
   const locked = phase.step === "executing" || phase.step === "issuing";
 
   // Confirmed: follow the record until the swap is broadcast (→ status) or stops before it (→ why).

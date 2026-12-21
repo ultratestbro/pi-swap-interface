@@ -2449,6 +2449,67 @@ this one; one copy of core, swap2-core and wrap in the lockfile).
   no key, Referer, fee or sender; exact approvals; tampered live answers refused before any chain read; the router's code
   read over the page's RPC; scope, spender, refusal lines).
 
+**D73 — Circle CCTP between EVM and Solana, both ways, Fast and Standard (2026-12-21).** Any Wallet Kit's swap2 release
+of 2026-12-21 (one commit before this one: protocol-swap2-cctp 0.7.0, protocol-swap2-core 0.22.0, router 0.10.1) adds
+Solana (domain 5) to CCTP and a Solana claim to the engine. The mobile wallet shipped the same through its server
+(cp0x-mobile 84f98ce, aa8de07); here the provider runs in the browser, so every check below runs on this device.
+- **RPC.** The module offers Solana routes only with `rpcUrls["solana:mainnet"]`: providers.ts passes the runtime
+  `solanaRpc[0]` beside the EVM domains' first URLs, and `rpcFailoverFetch` sends a call that fails there (non-2xx, a
+  network error) on through the rest of the Solana list, as for every EVM chain. Standard's proxy RPC heads that list.
+- **Routes.** USDC between Solana and the 19 EVM domains, both ways, Fast and Standard as two routes (D47). The "Not for
+  this pair" line for CCTP no longer says "Solana isn't supported here yet" (providerMeta `SERVED_BEYOND_EVM`). A dry
+  quote from Solana carries no transaction, so CCTP is `SIGNED_ONLY` (webRoute.ts): never a deposit route.
+- **The burn, held to the review in the gate** (pins.ts `{kind: "pins", pins: cctpPins, check, solana}` →
+  gate.ts `cctpSolanaProblem`): for a plan to or from Solana, the package's own `cctpVerifyQuote` decodes the burn
+  against a request and quote rebuilt from the REVIEW (networks, USDC on both, amount, recipient, the reviewed minimum
+  as floor, the reviewed Fast / Standard pick and the intent id that names them; only the burn bytes and the plan's
+  `minDestAmount` come from the plan). From EVM (after the pins: TokenMessengerV2 as the one call target and spender):
+  `depositForBurn` of exactly the input, no value, domain 5, `mintRecipient` = the recipient's USDC token account, no
+  destination caller, the reviewed finality, a `maxFee` that leaves the minimum. From Solana: no lookup table; signed by
+  the reviewed wallet (fee payer, unsigned yet) and the event account (its signature valid) only; the compute budget
+  within the package's units and price; `deposit_for_burn` on TokenMessengerMinterV2 with the wallet's USDC account and
+  CCTP's PDAs; amount, domain, recipient (left-padded), no caller, finality, `maxFee`. A new `solana` reader on a `pins`
+  rule runs on every Solana plan of that venue, and such a venue pays from Solana only by a provider-built transaction
+  (a bare SPL transfer or SOL send is refused). Before this, nothing but the SDK account's guard looked at a Solana
+  source (it does not read CCTP's recipient). The armed write is the plan's exact bytes; the SDK account then simulates
+  them with the input as the most USDC that may leave and 0.02 SOL (`serializedNativeAllowance`) for the fee and the
+  event account's rent. EVM ↔ EVM CCTP keeps its pins alone, as before.
+- **The burn from Solana through the wallet.** The event account signs first (the provider generates the key and drops
+  it); the Wallet Standard bridge hands the wallet the message with both signature slots empty and returns only the
+  wallet's own signature, and wallet-solana keeps the event's. The event account's rent (≈ 0.0014 SOL) stays locked:
+  `reclaim_event_account` returns it after 5 days, not a step here. The quote lives ≤ 45 s (a recent blockhash).
+- **The claim into Solana** (claim.ts): any connected Solana wallet may pay it (no destination caller; it mints to the
+  recipient's USDC account whoever pays — a recipient pasted as an address included). `previewClaim(id, claimer)` builds
+  it for that wallet (`IntentRef.claimer`), requires it paid and signed by it alone, and runs the package's
+  `verifyClaim` (exactly the four instructions with the accounts it derives, the attested message's domains, recipient,
+  amount, finality) before it is shown. claimSwap2 rebuilds it with a fresh blockhash, so it can't be armed up front:
+  `armSolanaClaim` wraps the provider claimSwap2 sees, and its build must equal the preview but for the 32-byte recent
+  blockhash (same instructions, accounts, compute price, lookup table), be for the same claimer and pass `verifyClaim`
+  again — only then are those exact bytes armed. Then the engine's own checks (programs from `claimTargets`, no token or
+  System instruction, lone unsigned signer = the account) and the account's simulation (at most `claimNativeAllowance`,
+  0.003 SOL, of rent besides the fee; no token leaving). `delegate` forwards `verifyClaim` (claimSwap2 requires it on
+  Solana). The EVM claim of a Solana burn is the usual armed `receiveMessage`, now also run through `verifyClaim`.
+- **Screens.** Review: CCTP into Solana is refused at Confirm without a connected Solana wallet, or with less than
+  0.0015 SOL in it once its balance is read (`claimSolProblem`; the USDC would sit burnt with no way to claim it here);
+  the Route row says "claim on arrival, up to 0.003 SOL"; from Solana the Fees row says "+ network fee and ≈ 0.0015 SOL
+  rent that stays locked". Status: the claim confirm names the payer and the rent; "Claim needed" names the rent; a
+  claim just sent reads pending for 90 s (`CLAIM_SETTLE_MS`, `claimedAt` on the record) even if the status asks for it
+  again — a Solana claim lives one blockhash and the venue reads an unknown signature as "claim again".
+- **Not yet.** No funded run (the package has none on Solana either). The owner's runs: Base → Solana Fast and Standard
+  into the own wallet and into a pasted address with no USDC account yet (the claim creates it; rent ≤ 0.003 SOL), and
+  Solana → Base Fast and Standard with Phantom (and one more Wallet Standard wallet): the wallet must accept a message
+  with a co-signer slot already signed, the claim on Base, the event account's rent visible as spent.
+- **Tests.** `tests/unit/execute/cctpSolana.test.ts` (real wire bytes from the package's encoders and its real
+  `cctpVerifyClaim` / `cctpClaimTargets`: preview into Solana, refusals — no claimer, malformed, another fee payer, a mint
+  to another account, a venue without `verifyClaim`; the rebuild armed and signed once with `maxValueOut` 3 000 000;
+  rebuilds to another mint account, another fee payer or a raised compute price refused, nothing signed; the EVM claim
+  of a Solana burn, honest and to another address; Solana burns tampered in recipient, amount, sender, domain, `maxFee`,
+  finality, compute price, an extra instruction, a forged event signature, a pre-signed wallet slot, a bare transfer —
+  refused; EVM burns into Solana to another ATA, to the wallet address itself, with a caller, another amount or finality
+  — refused; the Wallet Standard bridge on a co-signed burn), `providers.test.ts` (Solana RPC and its failover),
+  `providerMeta.test.ts` / `imported.test.ts` (no "yet"), `review.test.tsx` (`claimSolProblem`, the rent rows),
+  `status.test.tsx`, `inflight.test.ts` (the settle window), `providerWrappers.test.ts` (`verifyClaim` forwarded).
+
 ## 5. Conventions
 
 - **TypeScript**: strict, `noUncheckedIndexedAccess`, `verbatimModuleSyntax` (use `import type`). Named exports

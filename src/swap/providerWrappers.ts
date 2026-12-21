@@ -47,6 +47,9 @@ export function delegate(p: CrossChainProvider, overrides: Partial<Omit<CrossCha
     registerCancel: p.registerCancel?.bind(p),
     cancelTargets: p.cancelTargets?.bind(p),
     buildClaim: p.buildClaim?.bind(p),
+    // swap2-core 0.22 (D73): a claim on Solana is signed only after the provider's own check of it; a copy without it
+    // would have every Solana claim refused, and an EVM claim would lose CCTP's check against its burn.
+    verifyClaim: p.verifyClaim?.bind(p),
     claimTargets: p.claimTargets?.bind(p),
     callTargets: p.callTargets?.bind(p),
     spenders: p.spenders?.bind(p),

@@ -28,6 +28,7 @@ import {
   upsert,
   visibleSwaps,
   wasInterrupted,
+  CLAIM_SETTLE_MS,
 } from "../../../src/activity/inflight";
 
 const T0 = 1_800_000_000_000;
@@ -168,6 +169,28 @@ describe("applyStatus / pollFailed", () => {
     expect(seen.updatedAt).toBe(T0);
     expect(applyStatus(seen, "pending", [], T0 + 70_000).depositReceived).toBe(true);
     expect(applyStatus(rec(), "pending", [], T0 + 60_000, true)).not.toHaveProperty("depositReceived");
+  });
+});
+
+describe("a claim just sent (D73)", () => {
+  const claimed = rec({status: "pending", claimHash: "S".repeat(87), claimedAt: T0, toChain: "solana:mainnet"});
+  it("reads as pending for CLAIM_SETTLE_MS even if the status asks for the claim again, then as asked", () => {
+    expect(CLAIM_SETTLE_MS).toBe(90_000);
+    expect(applyStatus(claimed, "action-required", [], T0 + 30_000).status).toBe("pending");
+    expect(applyStatus(claimed, "action-required", [], T0 + CLAIM_SETTLE_MS - 1).status).toBe("pending");
+    expect(applyStatus(claimed, "action-required", [], T0 + CLAIM_SETTLE_MS).status).toBe("action-required");
+    // Only "claim again" is held back: an answer that moves on is taken at once.
+    expect(applyStatus(claimed, "completed", [], T0 + 1_000).status).toBe("completed");
+    expect(applyStatus(claimed, "failed", [], T0 + 1_000).status).toBe("failed");
+    // A swap whose claim was never sent asks for it at once.
+    expect(applyStatus(rec(), "action-required", [], T0 + 1_000).status).toBe("action-required");
+  });
+  it("survives a reload, and a claim on Solana names its rent", () => {
+    expect(parseStored(JSON.stringify([claimed]))[0]?.claimedAt).toBe(T0);
+    expect(statusView(rec({status: "action-required", toChain: "solana:mainnet"}), "Solana").detail).toBe(
+      "The transfer is attested. Claim your USDC on Solana to finish — it costs the network fee and up to 0.003 SOL of account rent there.",
+    );
+    expect(statusView(rec({status: "action-required"}), "Base").detail).toMatch(/it costs a little gas there\.$/);
   });
 });
 

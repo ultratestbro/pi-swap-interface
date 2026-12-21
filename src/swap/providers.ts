@@ -28,7 +28,7 @@
  */
 import type {CrossChainProvider} from "@anywalletkit/protocol-swap2-core/types";
 import {balancerProvider} from "@anywalletkit/protocol-swap2-balancer/provider";
-import {CCTP_DOMAINS} from "@anywalletkit/protocol-swap2-cctp/config";
+import {CCTP_DOMAINS, SOLANA_MAINNET} from "@anywalletkit/protocol-swap2-cctp/config";
 import {cctpProvider} from "@anywalletkit/protocol-swap2-cctp/provider";
 import {chainflipProvider} from "@anywalletkit/protocol-swap2-chainflip/provider";
 import {curveProvider} from "@anywalletkit/protocol-swap2-curve/provider";
@@ -145,7 +145,7 @@ export const evmRpcByCaip2 = (rpc: RuntimeConfig["evmRpc"]): Record<string, stri
       .map(([id, urls]) => [`eip155:${id}`, [...urls]]),
   );
 
-/** CCTP takes ONE RPC per chain: the first runtime URL for each listed EVM domain (rpcFailoverFetch adds the rest). */
+/** CCTP takes ONE RPC per chain: the first runtime URL for each listed EVM domain (rpcFailoverFetch adds the rest; Solana's is added beside them). */
 const firstRpc = (rpc: RuntimeConfig["evmRpc"], caip2s: readonly string[]): Record<string, string> =>
   Object.fromEntries(
     caip2s.flatMap((c) => {
@@ -303,9 +303,18 @@ export function buildProviders(
   // proven from finalized receipts on both. Bus is retired, compose and native drop stay off.
   // Its status finds the destination transaction on LayerZero Scan (the operator's, as USDT0's) and proves it on chain.
   if (on.stargate) out.push(stargateProvider({enabled: true, rpcUrls: evmCaip, scanUrl: config.api.layerZeroScan}));
+  // CCTP between EVM and Solana (cctp 0.7, D73): its Solana routes need `rpcUrls["solana:mainnet"]` (the burn's
+  // blockhash, the recipient check, CCTP's state, the claim's simulation, the used-nonce status), one URL like every
+  // chain here — the runtime Solana list's first, rpcFailoverFetch sends a failed call on through the rest of it.
   if (on.cctp) {
     const rpcUrls = firstRpc(evm, Object.keys(CCTP_DOMAINS));
-    out.push(cctpProvider({apiUrl: config.api.cctp, mode: config.cctp.mode, rpcUrls, fetchImpl: rpcFailoverFetch(failoverLists(evm, rpcUrls))}));
+    const lists = failoverLists(evm, rpcUrls);
+    const solana = config.solanaRpc[0];
+    if (solana) {
+      rpcUrls[SOLANA_MAINNET] = solana;
+      lists[solana] = config.solanaRpc;
+    }
+    out.push(cctpProvider({apiUrl: config.api.cctp, mode: config.cctp.mode, rpcUrls, fetchImpl: rpcFailoverFetch(lists)}));
   }
   if (on.thorchain) {
     out.push(

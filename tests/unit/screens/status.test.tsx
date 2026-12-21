@@ -2,7 +2,7 @@
 // and steps, the secondary actions two to a row — and one button look: the explorer links are real links in the
 // secondary 48 px look of "Refresh status" and "Done"; only "Continue in background", "Try again" and "Claim" are primary.
 import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
-import {cleanup, render, screen, within} from "@testing-library/react";
+import {act, cleanup, fireEvent, render, screen, within} from "@testing-library/react";
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
 import {DEFAULT_RUNTIME_CONFIG, PortsProvider, setRuntimeConfig} from "../../../src/config";
 import type {SwapRecord} from "../../../src/contracts/activity";
@@ -187,5 +187,48 @@ describe("the status view while the wallet holds a 0x permit (D38)", () => {
     expect(within(view).getByTestId("swap-step-approve-todo")).toBeTruthy();
     expect(within(view).getByTestId("swap-step-confirm-todo")).toBeTruthy();
     expect(within(view).getByText("Signing the Permit2 transfer")).toBeTruthy();
+  });
+});
+
+describe("a claim into Solana (CCTP, D73)", () => {
+  const PAYER = "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk";
+  const PASTED = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
+  const into = () =>
+    record({
+      id: `awk1.cctp.x.${SRC}`,
+      provider: "cctp",
+      status: "action-required",
+      toChain: "solana:mainnet",
+      toSlug: "solana",
+      toSymbol: "USDC",
+      toDecimals: 6,
+      // Sent to a pasted address: the connected Solana wallet is neither the payer nor the recipient.
+      recipient: PASTED,
+    });
+
+  it("any connected Solana wallet may pay it: previewed for that wallet, the rent named before it signs", async () => {
+    const previewClaim = vi.fn(async () => ({chain: "solana:mainnet", kind: "serialized" as const, serializedTx: "AA=="}));
+    const solana = {family: "solana", address: PAYER, walletName: "Phantom"} as const;
+    const ports: AppPorts = {...demoPorts, activity: {...demoPorts.activity, useSwap: () => into()}, execute: {...demoPorts.execute, previewClaim}};
+    const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+    render(
+      <QueryClientProvider client={client}>
+        <PortsProvider ports={ports}>
+          <StatusView id={into().id} wallets={{...wallets, solana}} onClose={vi.fn()} onTryAgain={vi.fn()} onConnect={vi.fn()} />
+        </PortsProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByTestId("swap-status-detail").textContent).toMatch(/up to 0\.003 SOL of account rent/);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("swap-claim"));
+    });
+    expect(previewClaim).toHaveBeenCalledWith(`awk1.cctp.x.${SRC}`, PAYER);
+    expect(screen.getByTestId("swap-claim-confirm").textContent).toMatch(/mints your USDC to 9WzDXwBb…YtAWWM, paid by HAgk14Jp…3DKpqk: the network fee, plus up to 0\.003 SOL of rent/);
+  });
+
+  it("without a Solana wallet: asks to connect one, saying it pays", () => {
+    const view = renderStatus(into());
+    expect(within(view).queryByTestId("swap-claim")).toBeNull();
+    expect(view.textContent).toMatch(/Connect a Solana wallet to claim it — it pays the network fee and up to 0\.003 SOL of rent\./);
   });
 });

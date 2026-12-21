@@ -29,18 +29,19 @@ Short names used below:
 
 ## 1. Packages, import paths, bundling
 
-Pin exact versions (this repo's `package.json`, re-synced on every AWK bump; last 2026-11-15):
+Pin exact versions (this repo's `package.json`, re-synced on every AWK bump; last 2026-11-15, the engine rows
+2026-12-21 for D73 — `package.json` is the record for the modules):
 
 | package | version | used for |
 |---|---|---|
-| `@anywalletkit/core` | 0.9.0 | `externalSigner`, `UserRejectedError`, `TokenInfo`, `Swap2Options`… (peer of everything) |
-| `@anywalletkit/protocol-swap2-core` | 0.16.0 | engine, types, errors (refusal reasons), `validQuote`, Permit2 (`/util`: `PERMIT2_ADDRESS`, `PERMIT2_TRANSFER_TYPES`, `appendPermit2Signature`) |
-| `@anywalletkit/protocol-swap2-router` | 0.7.2 | `CrossChainRouter` (+ `lastRefusals`), `RouterSwap2Protocol` (`routeId`: the reviewed route of a provider, D47), `usdValue` |
+| `@anywalletkit/core` | 0.12.0 | `externalSigner`, `UserRejectedError`, `TokenInfo`, `Swap2Options`… (peer of everything) |
+| `@anywalletkit/protocol-swap2-core` | 0.22.0 | engine, types, errors (refusal reasons), `validQuote`, Permit2 (`/util`: `PERMIT2_ADDRESS`, `PERMIT2_TRANSFER_TYPES`, `appendPermit2Signature`), `decodeSolanaWire` (0.22: the Solana claim, D73) |
+| `@anywalletkit/protocol-swap2-router` | 0.10.1 | `CrossChainRouter` (+ `lastRefusals`), `RouterSwap2Protocol` (`routeId`: the reviewed route of a provider, D47), `usdValue` |
 | `@anywalletkit/swap2-assets` | 0.3.0 | catalog (`ccAsset`, `ccAssetByToken`, `CC_SOURCE_CHAINS`) |
 | `@anywalletkit/tx-preview-evm` | 0.5.1 | dependency of the engine (`decodeCall`) |
-| `@anywalletkit/wallet-evm` | 0.8.1 | `WalletAccountReadOnlyEvm` (reads, quotes, simulation) |
-| `@anywalletkit/wallet-solana` | 0.6.3 | `WalletAccountSolana`, `serializedGuardFromExecution` |
-| provider modules | lifi 0.8.6, relay 0.1.7, symbiosis 0.1.7, near-intents 0.3.10, chainflip 0.4.12, cctp 0.6.0, thorchain 0.4.6, usdt0 0.5.6, uniswap 0.4.10, curve 0.1.9, wrap 0.4.7, balancer 0.3.12, fynd 0.3.2, 0x 0.1.4 and across 0.1.3 (Standard only), jupiter 0.3.13, omniston 0.5.12, stargate 0.1.2 (2026-11-20: CCTP lists Fast and Standard as two routes, D47; swap2-core 0.16 re-quotes once after a failed dry run and keeps a Permit2 allowance) | the providers spec covers these |
+| `@anywalletkit/wallet-evm` | 0.9.2 | `WalletAccountReadOnlyEvm` (reads, quotes, simulation) |
+| `@anywalletkit/wallet-solana` | 0.6.6 | `WalletAccountSolana`, `serializedGuardFromExecution` |
+| provider modules | lifi 0.8.6, relay 0.1.7, symbiosis 0.1.7, near-intents 0.3.10, chainflip 0.4.12, cctp 0.7.0 (Solana, D73), thorchain 0.4.6, usdt0 0.5.6, uniswap 0.4.10, curve 0.1.9, wrap 0.4.7, balancer 0.3.12, fynd 0.3.2, 0x 0.1.4 and across 0.1.3 (Standard only), jupiter 0.3.13, omniston 0.5.12, stargate 0.1.2 (2026-11-20: CCTP lists Fast and Standard as two routes, D47; swap2-core 0.16 re-quotes once after a failed dry run and keeps a Permit2 allowance) | the providers spec covers these |
 | `viem` | one version, `2.57.x` (the version mobile resolves) | swap2-core needs `^2.45.0`. Dedupe with wagmi (`pnpm.overrides`) |
 
 Exact imports. These are the subpath exports in each `package.json`:
@@ -413,6 +414,13 @@ This sequence determines the UI phases and when wallet prompts appear (`ENGINE:7
   - not decode as a transfer or approve.
 
   The destination account chain is checked with `readAccountChain(destAccount)`, which ignores `config.accountChain`, so the wallet must already be on the destination chain. The engine then sends `{to, data, value: 0n, chainId: Number, gasLimit?}` and calls `waitForTransaction`. A revert (`err.code === "reverted"` or `/reverted/`) becomes `Swap2ExecutionError`; a timeout keeps `confirmed = false`. It returns `{hash, chain, id: awk1.<p>.<intent>.<src>.<claimHash>[.ok]}`. Keep polling with **that** id.
+  - swap2-core 0.22.0 (D73): a claim whose `unsigned.chain` is `solana:*` goes to `claimOnSolana`. The account's chain
+    (aliased: `solana:5eykt…` → `solana:mainnet`) sets `IntentRef.claimer` from its `getAddress()` before
+    `buildClaim`; the claim must be a serialized transaction and nothing else, no value, built for that claimer (fee
+    payer and lone signer), unsigned, every instruction a program `claimTargets(chain)` names and none an SPL token or
+    System instruction, then `provider.verifyClaim` (required here; on EVM run when present); sent with
+    `sendSerializedTransaction(tx, {maxValueOut: claimNativeAllowance})` (default 3 000 000 lamports). The build happens
+    inside `claimSwap2` with a fresh blockhash, so a preview can't be armed byte for byte (the web's armSolanaClaim, §8.3).
 - `quoteSwap2(options)` (`ENGINE:686-694`) returns one checked `Swap2Quote`. `quoteSwap2Routes` and `using(provider)` exist, but `Swap2Quote` has no `txRequest`, so the review cannot be built from them. Use `router.getQuotes` (§2.6), as mobile does.
 - `bridge()` and `swap()` are legacy wrappers. Don't use them.
 
@@ -1224,6 +1232,15 @@ Persist the record as `submitting` at the first `onPhase` (port `M/swap/runner.t
 **Source-hash replacement.** After an EVM `swap2` resolves, run a background `pub.waitForTransactionReceipt({hash, onReplaced})`. On `reason === "repriced"` (the user sped it up in the wallet), rewrite the stored id to `encodeSwapId(provider, intentId, newHash)`, because providers that track by source hash (LI.FI) would not find the old one. On `cancelled`/`replaced`, mark the swap `not-sent`.
 
 ### 8.3 Claim (CCTP), port of `M/swap/execute.ts:274-323`
+
+Since D73 (cctp 0.7, swap2-core 0.22) `src/execute/claim.ts` also claims into Solana, and the sketch below is its EVM
+half. `ClaimPreview` is `{kind: "call", to, data, value}` or `{kind: "serialized", serializedTx}`; `previewClaim(id,
+claimer?)` passes the connected Solana wallet as `IntentRef.claimer`, requires a Solana claim to be paid by it alone and
+runs the venue's `verifyClaim` on every claim it has one for (CCTP: against the burn, EVM claims of a Solana burn
+included). A Solana claim is not armed up front: `claimSwap` hands `claimSwap2` the provider through `armSolanaClaim`,
+whose `buildClaim` holds the engine's rebuild to the preview (the message equal but for the 32-byte recent blockhash,
+built for the same claimer, `verifyClaim` again) and only then arms those exact bytes on the gate; the Solana account
+signs through the gated account and the signing window like a swap.
 
 ```ts
 export async function previewClaim(id: string) {                    // read-only, shown before the user confirms

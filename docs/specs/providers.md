@@ -93,7 +93,7 @@ and `batch.sh`.
   "@anywalletkit/protocol-swap2-near-intents": "0.3.10",
   "@anywalletkit/protocol-swap2-lifi": "0.8.6",            // EVM → Solana checked (§4.2)
   "@anywalletkit/protocol-swap2-thorchain": "0.4.6",       // any ActiveVault confirms (§4.3)
-  "@anywalletkit/protocol-swap2-cctp": "0.6.0",            // two routes, routeId "fast" / "standard" (D47)
+  "@anywalletkit/protocol-swap2-cctp": "0.7.0",            // two routes, routeId "fast" / "standard" (D47); Solana (D73)
   "@anywalletkit/protocol-swap2-usdt0": "0.5.6",           // Legacy Mesh into TON and Tron (§4.5)
   "@anywalletkit/protocol-swap2-chainflip": "0.4.12",
   "@anywalletkit/protocol-swap2-relay": "0.1.7",           // its fee itemized only when priced on the source chain
@@ -689,8 +689,9 @@ interface CctpProviderConfig {
   apiUrl?: string;                                   // default https://iris-api.circle.com
   mode?: CctpMode;                                   // default auto
   feeBufferPct?: number;                             // default 10
-  rpcUrls?: Readonly<Record<string, string>>;        // CAIP-2 → ONE url
-  quoteTtlMs?: number;                               // default 60 s
+  rpcUrls?: Readonly<Record<string, string>>;        // CAIP-2 → ONE url; "solana:mainnet" turns the Solana routes on (0.7)
+  quoteTtlMs?: number;                               // default 60 s; a burn from Solana at most 45 s
+  solanaComputeUnitPrice?: bigint;                   // default 100 000 µlamports/CU, at most 2 000 000 (0.7)
   fetchImpl?: typeof fetch;
 }
 declare function cctpProvider(config?: CctpProviderConfig): CrossChainProvider;
@@ -706,8 +707,22 @@ declare function cctpProvider(config?: CctpProviderConfig): CrossChainProvider;
     `fetchImpl: rpcFailoverFetch(...)` (`src/swap/rpcFailover.ts`, 2026-11-12): a call that fails on that URL (non-2xx
     or a network error) is sent to the rest of the chain's runtime list; Circle's API calls pass through. So
     Standard's proxy RPC or Custom's own RPC at the head of a list falls back like every other client (ARCHITECTURE D30).
-- **Routes**: cross-chain EVM USDC ↔ USDC (native Circle USDC only). `supportsRoute` checks the `"USDC"` symbol
-  or the domain's USDC address.
+- **Solana (cctp 0.7.0, 2026-12-21; ARCHITECTURE D73)**: the browser also passes `rpcUrls["solana:mainnet"]` = the
+  runtime `solanaRpc[0]`, and `rpcFailoverFetch` carries the rest of that list (a JSON-RPC error inside a 200 answer is
+  not failed over, as for every chain here). Without it the module offers no Solana route (`unsupported_pair`).
+- **Routes**: cross-chain USDC ↔ USDC (native Circle USDC only) between its 19 EVM domains and Solana (domain 5), both
+  ways, Fast and Standard as two routes. `supportsRoute` checks the `"USDC"` symbol or the domain's USDC address.
+- **EVM → Solana**: `depositForBurn` to domain 5, `mintRecipient` = the recipient's USDC associated token account
+  (derived from the wallet address; a token account or program address as recipient is refused), no destination
+  caller. The claim on Solana is a v0 transaction the provider builds for `IntentRef.claimer` (its fee payer): compute
+  budget, `CreateIdempotent` of the recipient's ATA, `receive_message` — the claimer pays the network fee and up to
+  0.003 SOL of rent (used-nonce account, the ATA when missing; ≈ 0.0011 SOL on 2026-12-19). Any Solana wallet may pay
+  it; the USDC goes to the recipient's ATA whoever does. Intent id `cctp:<src>:<dst>:<threshold>:<recipient>:<amount>`.
+- **Solana → EVM**: the provider builds `deposit_for_burn` for the live quote's `sender` (fee payer, burner), co-signed
+  by a fresh event account it generates and drops; the quote lives ≤ 45 s (a recent blockhash). The event account's
+  rent (≈ 0.0014 SOL) stays locked; `reclaimEventAccount` returns it after 5 days (not done by this page). The dry quote
+  carries no transaction (`SIGNED_ONLY` in webRoute.ts, never a deposit route). The claim is the usual
+  `receiveMessage` on the EVM destination.
 - **Execution**: `depositForBurn` on TokenMessengerV2 `0x28b5…cf5d`, which is both `to` and `approvalAddress`
   in the dry quote (probe). **Two-phase**: `trackIntent` → `action-required` with `claim: {chain, ready}`, then
   `claimSwap2` sends `receiveMessage` from a destination-chain account. `claimTargets` comes from the provider
@@ -1205,7 +1220,7 @@ a sender. Each dry quote is kept in the quote store with the addresses it was gi
 | near_intents | cross | EVM, Solana (send); BTC/ZEC/… QR | n/a (send) | – | ✓ | 1200/min |
 | lifi | both (EVM → Solana via Mayan / Polymer / Chainflip only, §4.2) | EVM; Solana (serialized) | Diamond | – | ✓ | `/quote` ~75 per 2 h per IP (cooldown) |
 | thorchain | cross | EVM 1, 8453, 56, 43114 | router | – | ✓ only THORWallet + Liquify | flaky nodes |
-| cctp | cross (2-phase) | EVM USDC (19) | TokenMessengerV2 | – | ✓ | 35/s |
+| cctp | cross (2-phase) | EVM USDC (19); Solana USDC (serialized, D73) | TokenMessengerV2 (EVM) | – | ✓ | 35/s |
 | usdt0 | cross | EVM USDT0 (16); Legacy Mesh ETH/ARB → TON, Tron | ETH adapter; mesh OFT on 1 / 42161 (/ 42220) | – | ✓ | – |
 | chainflip | cross | ETH, ARB | **none (dry)** → `CF_VAULTS` | – | ✓ | 429, retries once |
 | relay | cross | EVM (29) | depository | **clearedStore** | ✓ | ~1/s |
@@ -1239,7 +1254,7 @@ connect", category `deferred`) and Fynd, 0x and Across, asked by no round while 
 | balancer | refuses the same (`chunk-XFRLZ25H.js:125`); prices with `queryBatchSwap` (`eth_call`, moves nothing), sender = refund or else the recipient (`:176-178`) | fill: EVM sample |
 | wrap | quotes; compares refund with destination only when a refund is given (`chunk-GC6XODOS.js:130`) | blank; sits out on "Send to another address" (pays the signer only) |
 | usdt0 | prices with its own stand-in (the EVM sample, or the zero account into Tron/TON: `chunk-7FQDRYVI.js:494`, `:285`) and returns a price-only quote, no `txRequest` (`:89`, `:556`) | blank — never filled (its stand-in is the point; the TON sample is the zero account it refuses) |
-| cctp | fills its own EVM placeholder (`chunk-UPA4KJKX.js:151`) | blank |
+| cctp | fills its own EVM placeholder, or into Solana its Solana one `HAgk…3DKpqk` (0.7.0 `SOLANA_PLACEHOLDER`, scrubbed as LI.FI's); a dry quote from Solana carries no transaction | blank |
 | thorchain | sends `destination=""`, gets no memo, refuses "incomplete quote" (`chunk-EIAXGWNG.js:725/781`) | fill: destination family's sample |
 | chainflip | `destAddressBytes` throws on a blank Solana destination (`chunk-SJ6UVIVY.js:119-128`) | fill: destination family's sample |
 | near_intents | passes `recipient` as given (`chunk-4DBCMQCI.js:198`); refund = `refundAddress ?? its placeholder` (`:182`) | fill: destination family's sample; refund absent |
@@ -1707,6 +1722,7 @@ export function buildProviders(
   // Legacy Mesh into TON and Tron named; Tron's fee cap is raised for that route alone (execute.ts nativeFeeCeiling), §4.5.
   if (on.usdt0) out.push(usdt0Provider({rpcUrls: evmCaip, scanUrl: config.api.layerZeroScan, tonApiUrl: config.tonApiUrl, meshDestinations: ["ton", "tron"]}));
   if (on.cctp) {
+    // + rpcUrls["solana:mainnet"] = config.solanaRpc[0] and rpcFailoverFetch over each list (D73)
     out.push(cctpProvider({apiUrl: config.api.cctp, mode: config.cctp.mode, rpcUrls: firstRpc(evm, Object.keys(CCTP_DOMAINS))}));
   }
   if (on.thorchain) {

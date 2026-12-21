@@ -60,6 +60,8 @@ describe("toWebRoute", () => {
     expect(executionOf({provider: "usdt0"})).toBe("calldata");
     // 0x's dry quote is its price answer, no transaction (D38): a Settler call the wallet signs, never a deposit.
     expect(executionOf({provider: "zeroex"})).toBe("calldata");
+    // CCTP's dry quote from Solana carries no transaction (its burn exists only for a live quote, D73): still signed.
+    expect(executionOf({provider: "cctp"}, "solana:mainnet")).toBe("calldata");
     expect(toWebRoute(q("zeroex", "1")).execution).toBe("calldata");
     // Across' dry quote carries its deposit call already.
     expect(toWebRoute(q("across", "1", {txRequest: {to: "0x09aea4b2242abc8bb4bb78d537a67a245a7bec64", approvalAddress: "0x09aea4b2242abc8bb4bb78d537a67a245a7bec64"}})).execution).toBe("calldata");

@@ -1017,7 +1017,7 @@ this quote" / "Enter the refund address to get this quote".
 one quiet row per venue: 24 px grey logo, name (`small` 600 dim), its scope in one line (`venueScope`): Uniswap /
 Balancer "Same-network swaps only" (or "Not on this network"), Wrap "Wraps only, like ETH ⇄ WETH", CCTP and USDT0 by
 the first reason that holds ("{Network} isn't supported here", with "yet" where the protocol reaches it but its module
-doesn't — CCTP Solana, USDT0 out of TON or Tron; USDT0 into TON or Tron "Into TON (Tron) from Ethereum or
+doesn't — USDT0 out of TON or Tron; CCTP serves Solana since cctp 0.7 (D73); USDT0 into TON or Tron "Into TON (Tron) from Ethereum or
 Arbitrum only" (usdt0 0.5.0's Legacy Mesh, asked from those two); "Between networks only"; "Moves USDC only" / "Moves USDT
 only"; "Not on one of these networks"), Jupiter "Swaps within Solana only", Relay "EVM networks only here", LI.FI
 "Doesn't cover these networks" where its chain table doesn't list a side (EVM → Solana is asked since lifi 0.8.0), 0x
@@ -1133,9 +1133,11 @@ the review's imported note ends "; no price was found for it".
    alone (the networks are the header's sub, said once). Rows: compact `TxReviewCard` (§2.5) — You pay `{amount} · $x`
    · You receive `≈ {amount} · $x` · Minimum received `{floor} · {slippage %} + margin`, tip `{Auto slippage x% |
    Slippage x%} + 0.5% margin · quoted {implied}%. The swap is refused if it would deliver less.` · Rate · Route (logo
-   18, name, `VenueBadge`, then `· {eta}` and ` · claim on arrival` for CCTP cross-chain; the old "Quoted by" row's
+   18, name, `VenueBadge`, then `· {eta}` and ` · claim on arrival` for CCTP cross-chain — `, up to 0.003 SOL` into
+   Solana, D73; the old "Quoted by" row's
    sentence, `venueTrustText`, is the row's tip and the badge's hover tooltip) · Fees `{$x | In the price} · + gas ≤ $y in {NATIVE}` (or `+ network fee
-   in {NATIVE}`) · Bridge fee `{amount} · on top of the amount` · Approval `Exact {amount} · spender {short 8,6}` (0x, D38:
+   in {NATIVE}`; CCTP from Solana `+ network fee and ≈ 0.0015 SOL rent that stays locked`, tip: reclaimable after 5
+   days, not by this page — D73) · Bridge fee `{amount} · on top of the amount` · Approval `Exact {amount} · spender {short 8,6}` (0x, D38:
    `· Permit2 {short 8,6} + a one-time signature`, and the executing fine print names the Permit2 signature before
    the approval, `walletSteps`) / "Not
    needed" · one "From / To" row `{short} · yours on both chains` (`· your address` on one chain) when the swap pays the

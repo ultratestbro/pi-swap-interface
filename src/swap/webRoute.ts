@@ -30,11 +30,12 @@ import {venueTrust} from "./venues";
  * router call only for a live quote (D52), and Layerswap's dry quote is a
  * price alone — its swap, and the Depository call or Solana transaction that
  * funds it, exist only once a live quote created them (D64), and 1inch's dry
- * quote carries no transaction — execution always quotes afresh (D69), as Nordstern's (D72). Never offered as
+ * quote carries no transaction — execution always quotes afresh (D69), as Nordstern's (D72), and CCTP's dry quote
+ * from Solana: its deposit_for_burn, signed by a fresh event account, is built only for a live quote (D73). Never offered as
  * a deposit address, so a QR payer reads "Needs a wallet that signs" instead
  * of a dead end.
  */
-const SIGNED_ONLY: ReadonlySet<string> = new Set(["chainflip", "omniston", "symbiosis", "lifi", "usdt0", "stargate", "zeroex", "cow", "kyberswap", "layerswap", "oneinch", "oneinch_fusion", "uniswapx", "nordstern"]);
+const SIGNED_ONLY: ReadonlySet<string> = new Set(["chainflip", "omniston", "symbiosis", "lifi", "usdt0", "stargate", "zeroex", "cow", "kyberswap", "layerswap", "oneinch", "oneinch_fusion", "uniswapx", "nordstern", "cctp"]);
 
 /**
  * A venue whose payment from some networks is a transfer to its own address carrying the swap's memo, which its dry

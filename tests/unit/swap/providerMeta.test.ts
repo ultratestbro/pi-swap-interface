@@ -113,7 +113,12 @@ describe("venueScope (the 'Not for this pair' lines)", () => {
     expect(venueScope("fynd", usdcArb, usdcBase)).toBe("Same-network swaps only");
     expect(venueScope("fynd", side("eip155:10", "evm", "USDC"), side("eip155:10", "evm", "ETH"))).toBe("Not on this network");
     expect(venueScope("wrap", usdcArb, usdcBase)).toBe("Wraps only, like ETH ⇄ WETH");
-    expect(venueScope("cctp", usdtMain, usdtSol)).toBe("Solana isn't supported here yet");
+    // CCTP serves Solana since cctp 0.7 (D73): no "isn't supported here (yet)" for it, only the pair's own reason.
+    expect(venueScope("cctp", usdtMain, usdtSol)).toBe("Moves USDC only");
+    expect(venueScope("cctp", sol, usdcBase)).toBe("Moves USDC only");
+    expect(venueScope("cctp", side("solana:mainnet", "solana", "USDC"), side("solana:mainnet", "solana", "USDC"))).toBe("Between networks only");
+    expect(venueScope("cctp", side("solana:mainnet", "solana", "USDC"), side("ton:-239", "ton", "USDT"))).toBe("TON isn't supported here");
+    for (const [a, b] of [[usdtMain, usdtSol], [sol, usdcBase], [usdcArb, side("ton:-239", "ton", "USDC")]] as const) expect(venueScope("cctp", a, b)).not.toMatch(/yet/);
     expect(venueScope("cctp", usdcArb, usdcElysium)).toBe("Not on one of these networks");
     expect(venueScope("cctp", usdtMain, usdcBase)).toBe("Moves USDC only");
     expect(venueScope("cctp", usdcArb, side("eip155:42161", "evm", "USDC"))).toBe("Between networks only");

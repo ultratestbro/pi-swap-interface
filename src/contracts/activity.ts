@@ -55,6 +55,8 @@ export interface SwapRecord {
   destHash?: string;
   /** Two-phase routes: the claim transaction sent on the destination chain. */
   claimHash?: string;
+  /** When that claim was sent (ms): until CLAIM_SETTLE_MS later a status still asking for the claim reads as pending (D73). */
+  claimedAt?: number;
   /** The id to poll with once it differs from `id` (a claim answers with one). */
   trackId?: string;
   createdAt: number;

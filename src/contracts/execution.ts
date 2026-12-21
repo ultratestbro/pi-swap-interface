@@ -207,13 +207,13 @@ export interface DepositTicket {
   etaSeconds: number;
 }
 
-/** A two-phase route's claim, read-only, shown before the user confirms it (engine.md §8.3). */
-export interface ClaimPreview {
-  chain: string;
-  to: string;
-  data: string;
-  value: bigint;
-}
+/**
+ * A two-phase route's claim, read-only, shown before the user confirms it (engine.md §8.3): an EVM call, or — CCTP into
+ * Solana (D73) — a Solana transaction the connected Solana wallet signs and pays.
+ */
+export type ClaimPreview =
+  | {chain: string; kind: "call"; to: string; data: string; value: bigint}
+  | {chain: string; kind: "serialized"; serializedTx: string};
 
 /** claimSwap2's answer: poll the NEW id from here on. */
 export interface ClaimResult {

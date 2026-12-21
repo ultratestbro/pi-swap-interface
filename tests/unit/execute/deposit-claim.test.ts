@@ -176,7 +176,7 @@ describe("claims", () => {
 
   it("previews read-only, then sends exactly the previewed claim", async () => {
     const router = new CrossChainRouter([cctpVenue(claimTx)]);
-    expect(await previewClaim(ID, {router: () => router})).toEqual({chain: "eip155:8453", to: MESSENGER, data: CLAIM_DATA, value: 0n});
+    expect(await previewClaim(ID, undefined, {router: () => router})).toEqual({chain: "eip155:8453", kind: "call", to: MESSENGER, data: CLAIM_DATA, value: 0n});
     const {signer, calls, reads} = evmSigner();
     const res = await claimSwap(ID, signer, {router: () => router, evmReads: () => reads});
     expect(res).toMatchObject({chain: "eip155:8453", hash: `0x${"c".repeat(64)}`});
@@ -194,12 +194,13 @@ describe("claims", () => {
 
   it("refuses a pending attestation, another chain, or a non-EVM signer", async () => {
     const pending = new CrossChainRouter([cctpVenue(() => null)]);
-    expect(await previewClaim(ID, {router: () => pending})).toBeNull();
+    expect(await previewClaim(ID, undefined, {router: () => pending})).toBeNull();
     const {signer, calls, reads} = evmSigner(mainnet);
     await expect(claimSwap(ID, signer, {router: () => pending, evmReads: () => reads})).rejects.toThrow(/isn't ready/);
     const ready = new CrossChainRouter([cctpVenue(claimTx)]);
     await expect(claimSwap(ID, signer, {router: () => ready, evmReads: () => reads})).rejects.toThrow(/Switch your wallet to Base/);
-    await expect(claimSwap(ID, {family: "solana"} as never, {router: () => ready})).rejects.toThrow(/Connect an EVM wallet/);
+    const solana = {family: "solana", account: {address: "HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk"}, wallet: {accounts: []}, rpcUrls: []};
+    await expect(claimSwap(ID, solana as never, {router: () => ready})).rejects.toThrow(/Connect an EVM wallet/);
     expect(calls).toHaveLength(0);
   });
 });

@@ -231,6 +231,10 @@ describe("delegate", () => {
     expect("remote" in d).toBe(false);
     const withClaim = delegate({...fake(), buildClaim: async () => null, claimTargets: () => ["0x1"]});
     expect(withClaim.claimTargets?.("eip155:1")).toEqual(["0x1"]);
+    expect("verifyClaim" in d).toBe(false);
+    // swap2-core 0.22 (D73): a Solana claim is signed only after the provider's own check — a copy must keep it.
+    const checked = delegate({...fake(), buildClaim: async () => null, verifyClaim: () => "not this swap"});
+    expect(checked.verifyClaim?.({intentId: "x"}, {chain: "solana:mainnet", to: "", value: "0"})).toBe("not this swap");
     expect("ownGasEstimate" in d).toBe(false);
   });
 

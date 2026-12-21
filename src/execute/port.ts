@@ -1,7 +1,7 @@
 /**
  * The execute port (contracts/ports.ts ExecutePort) — the only way the screens reach a signature. The claim also
- * moves the record on (mobile status.tsx): the claim hash, the new id to poll, pending again; a claim handed over
- * with no definitive answer is tracked as sent and never re-sent from here.
+ * moves the record on (mobile status.tsx): the claim hash, when it was sent (claimedAt: the settle window, D73), the new
+ * id to poll, pending again; a claim handed over with no definitive answer is tracked as sent and never re-sent from here.
  */
 import type {ClaimResult, SourceSigner} from "../contracts/execution";
 import type {ExecutePort} from "../contracts/ports";
@@ -15,7 +15,7 @@ async function claimAndRecord(id: string, signer: SourceSigner): Promise<ClaimRe
   try {
     const res = await claimSwap(id, signer);
     const r = findSwap(getSwaps(), id);
-    if (r) updateSwap(r.id, (x) => ({...x, claimHash: res.hash, trackId: res.id, status: "pending", updatedAt: Date.now()}));
+    if (r) updateSwap(r.id, (x) => ({...x, claimHash: res.hash, claimedAt: Date.now(), trackId: res.id, status: "pending", updatedAt: Date.now()}));
     return res;
   } catch (e) {
     const unsure = e as {maybeSent?: unknown; hash?: unknown} | null;
@@ -24,6 +24,7 @@ async function claimAndRecord(id: string, signer: SourceSigner): Promise<ClaimRe
       updateSwap(r.id, (x) => ({
         ...x,
         ...(typeof unsure.hash === "string" && unsure.hash ? {claimHash: unsure.hash} : {}),
+        claimedAt: Date.now(),
         status: "pending",
         maybeSent: true,
         updatedAt: Date.now(),
@@ -36,7 +37,7 @@ async function claimAndRecord(id: string, signer: SourceSigner): Promise<ClaimRe
 export const executePort: ExecutePort = {
   startSwap: (input) => startSwap(input),
   issueDeposit: (input) => issueDeposit(input),
-  previewClaim: (id) => previewClaim(id),
+  previewClaim: (id, claimer) => previewClaim(id, claimer),
   claimSwap: claimAndRecord,
   revoke: async (input, signer) => {
     if (signer.family !== "evm") throw refusal("Approvals are revoked from an EVM wallet — nothing was sent.");
