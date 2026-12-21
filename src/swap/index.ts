@@ -79,5 +79,5 @@ export {
   sanitizeAmountInput,
   slippageLabel,
 } from "./math";
-export {swapRecipient} from "./recipient";
+export {solanaWalletAddress, swapRecipient} from "./recipient";
 export {omnistonDiagnostics} from "./omnistonTrace";

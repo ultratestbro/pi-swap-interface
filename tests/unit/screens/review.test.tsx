@@ -14,7 +14,7 @@ import type {AppPorts} from "../../../src/contracts/ports";
 import type {WebRoute} from "../../../src/contracts/routes";
 import {INTERRUPTED_TEXT, newRecord} from "../../../src/activity";
 import {DEMO_EVM_ADDRESS, demoPorts, demoSnapshot, demoSwapTokens} from "../../../src/mocks";
-import {BACKGROUND_AFTER_MS, CLAIM_SOL_MIN, ReviewSheet, afterConfirm, claimSolProblem, walletSteps} from "../../../src/screens/review/ReviewSheet";
+import {BACKGROUND_AFTER_MS, BURN_SOL_MIN, CLAIM_SOL_MIN, ReviewSheet, afterConfirm, burnSolProblem, claimSolProblem, walletSteps} from "../../../src/screens/review/ReviewSheet";
 import {reviewRows} from "../../../src/screens/review/rows";
 import {Toaster, TxReviewCard} from "../../../src/ui";
 
@@ -240,6 +240,21 @@ describe("CCTP between EVM and Solana (D73)", () => {
     expect(claimSolProblem({provider: "lifi"}, from, usdcSol, null, undefined)).toBeNull();
     expect(claimSolProblem(cctpRoute, from, to, null, undefined)).toBeNull();
     expect(claimSolProblem(cctpRoute, usdcSolSrc, to, null, undefined)).toBeNull();
+  });
+
+  it("refuses a Solana recipient no wallet signs for (off the ed25519 curve): its USDC account could never be emptied", () => {
+    const pda = "FGETo8T8wMcN2wCjav8VK6eh3dLk63evNDPxzLSJra8B"; // 9WzD…AWWM's USDC associated token account: a PDA, off the curve
+    expect(claimSolProblem(cctpRoute, from, usdcSol, {address: SOL_ADDR}, sol(CLAIM_SOL_MIN), pda)).toMatch(/isn't a wallet .* could never be moved/);
+    expect(claimSolProblem(cctpRoute, from, usdcSol, {address: SOL_ADDR}, sol(CLAIM_SOL_MIN), SOL_ADDR)).toBeNull();
+  });
+
+  it("blocks Confirm from Solana when the wallet can't pay the burn's locked account rent and fee", () => {
+    expect(BURN_SOL_MIN).toBe(1_500_000n);
+    expect(burnSolProblem(cctpRoute, usdcSolSrc, to, sol(BURN_SOL_MIN - 1n))).toMatch(/locks about 0\.0015 SOL of account rent .* add SOL/);
+    expect(burnSolProblem(cctpRoute, usdcSolSrc, to, sol(BURN_SOL_MIN))).toBeNull();
+    expect(burnSolProblem(cctpRoute, usdcSolSrc, to, sol(0n, "loading"))).toBeNull();
+    expect(burnSolProblem({provider: "jupiter"}, usdcSolSrc, to, sol(0n))).toBeNull();
+    expect(burnSolProblem(cctpRoute, from, usdcSol, sol(0n))).toBeNull();
   });
 
   it("says what the Solana side costs: the claim's rent into Solana, the burn's locked rent from it", () => {

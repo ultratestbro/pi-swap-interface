@@ -32,8 +32,8 @@ const RECIPIENT = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
 const ATTACKER = "Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS";
 const FEE_RECIPIENT = "4BPnUzFDibVcWQ5zzixGodRUHwqDxHYpUPdPYus3Bn56";
 const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
-const EVM_RECIPIENT = "0x3333333333333333333333333333333333333333";
-const EVM_ATTACKER = "0x4444444444444444444444444444444444444444";
+const EVM_RECIPIENT: `0x${string}` = "0x3333333333333333333333333333333333333333";
+const EVM_ATTACKER: `0x${string}` = "0x4444444444444444444444444444444444444444";
 const BLOCKHASH_PREVIEW = "4uQeVj5tqViQh7yWWGStvkEG1Zmhx6uasJtWCJziofM";
 const BLOCKHASH_REBUILD = "GHtXQBsoZHVnNFa9YevAzFr17DJjgHXk3ycTKD5xD3Zi";
 const AMOUNT = 10_000_000n;
@@ -107,14 +107,19 @@ function solanaClaim(o: {claimer?: string; owner?: string; blockhash?: string; c
   return S.wireOf(S.compile(claimer, {blockhash: o.blockhash ?? BLOCKHASH_PREVIEW, lastValidBlockHeight: 1000n}, ixs, {lookupTable: true}));
 }
 const solanaClaimTx = (serializedTx: string): UnsignedTx => ({chain: "solana:mainnet", to: CCTP_SOLANA.messageTransmitter, value: "0", serializedTx});
+/** The claimer the venue builds for, refused without one as the real provider does ("claim with a Solana account"). */
+const claimerOf = (ref: IntentRef): string => {
+  if (!ref.claimer) throw new Error("cctp: this claim is on Solana — claim with a Solana account (the account given is not on Solana)");
+  return ref.claimer;
+};
 
 const RECEIVE_ABI = parseAbi(["function receiveMessage(bytes message, bytes attestation) returns (bool)"]);
-const baseClaimTx = (recipient: string): UnsignedTx => ({
+const baseClaimTx = (recipient: string, attestation: `0x${string}` = `0x${"33".repeat(65)}`): UnsignedTx => ({
   chain: "eip155:8453",
   to: MESSAGE_TRANSMITTER_V2,
   value: "0",
   chainId: 8453,
-  data: encodeFunctionData({abi: RECEIVE_ABI, functionName: "receiveMessage", args: [`0x${S.hexOf(solanaToBase(recipient))}`, `0x${"33".repeat(65)}`]}),
+  data: encodeFunctionData({abi: RECEIVE_ABI, functionName: "receiveMessage", args: [`0x${S.hexOf(solanaToBase(recipient))}`, attestation]}),
 });
 
 /** A CCTP venue whose claims are `build`'s, held by the package's own claim check and claim targets. */
@@ -163,7 +168,7 @@ function solanaClaimer(address = ME) {
 
 describe("a claim into Solana (Base → Solana)", () => {
   it("previews for the paying wallet, checked against the swap; null while the attestation is pending", async () => {
-    const venue = cctpVenue((ref) => solanaClaimTx(solanaClaim({claimer: String(ref.claimer)})));
+    const venue = cctpVenue((ref) => solanaClaimTx(solanaClaim({claimer: claimerOf(ref)})));
     const router = () => new CrossChainRouter([venue]);
     expect(await previewClaim(TO_SOLANA_ID, ME, {router})).toEqual({chain: "solana:mainnet", kind: "serialized", serializedTx: solanaClaim()});
     expect(venue.refs[0]).toMatchObject({claimer: ME, sourceTxHash: `0x${"ab".repeat(32)}`});
@@ -178,14 +183,14 @@ describe("a claim into Solana (Base → Solana)", () => {
     await expect(at(() => ({...solanaClaimTx(solanaClaim()), value: "1"}))).rejects.toThrow(/malformed/);
     await expect(at(() => solanaClaimTx("AQID"))).rejects.toThrow(/malformed/);
     await expect(at(() => solanaClaimTx(solanaClaim({claimer: ATTACKER})))).rejects.toThrow(/paid by another account/);
-    await expect(at((ref) => solanaClaimTx(solanaClaim({claimer: String(ref.claimer), owner: ATTACKER})))).rejects.toThrow(/doesn't match this swap/);
+    await expect(at((ref) => solanaClaimTx(solanaClaim({claimer: claimerOf(ref), owner: ATTACKER})))).rejects.toThrow(/doesn't match this swap/);
     // A venue that can't check its claim on Solana never gets one shown.
-    const unchecked = {...cctpVenue((ref) => solanaClaimTx(solanaClaim({claimer: String(ref.claimer)}))), verifyClaim: undefined};
+    const unchecked = {...cctpVenue((ref) => solanaClaimTx(solanaClaim({claimer: claimerOf(ref)}))), verifyClaim: undefined};
     await expect(previewClaim(TO_SOLANA_ID, ME, {router: () => new CrossChainRouter([unchecked])})).rejects.toThrow(/can't check a claim/);
   });
 
   it("signs exactly the engine's rebuild (only its blockhash new), once, within 0.003 SOL", async () => {
-    const venue = cctpVenue((ref, n) => solanaClaimTx(solanaClaim({claimer: String(ref.claimer), blockhash: n === 0 ? BLOCKHASH_PREVIEW : BLOCKHASH_REBUILD})));
+    const venue = cctpVenue((ref, n) => solanaClaimTx(solanaClaim({claimer: claimerOf(ref), blockhash: n === 0 ? BLOCKHASH_PREVIEW : BLOCKHASH_REBUILD})));
     const {signer, sent, deps} = solanaClaimer();
     const res = await claimSwap(TO_SOLANA_ID, signer, {router: () => new CrossChainRouter([venue]), ...deps});
     expect(res).toMatchObject({chain: "solana:mainnet", hash: "S".repeat(87)});
@@ -200,7 +205,7 @@ describe("a claim into Solana (Base → Solana)", () => {
     ["raises the compute price", {cuPrice: 2_000_000n}],
   ] as const)("refuses a rebuild that %s — nothing signed", async (_label, tamper) => {
     const venue = cctpVenue((ref, n) =>
-      solanaClaimTx(n === 0 ? solanaClaim({claimer: String(ref.claimer)}) : solanaClaim({claimer: String(ref.claimer), blockhash: BLOCKHASH_REBUILD, ...tamper})),
+      solanaClaimTx(n === 0 ? solanaClaim({claimer: claimerOf(ref)}) : solanaClaim({claimer: claimerOf(ref), blockhash: BLOCKHASH_REBUILD, ...tamper})),
     );
     const {signer, sent, deps} = solanaClaimer();
     // 2 000 000 µlamports is still within the package's own bound: only the comparison with the preview refuses it.
@@ -213,11 +218,12 @@ describe("a claim into Solana (Base → Solana)", () => {
     expect(messageWithoutBlockhash(solanaClaim())).not.toEqual(messageWithoutBlockhash(solanaClaim({cuPrice: 100_001n})));
     expect(messageWithoutBlockhash("AQID")).toBeNull();
     const gate = createSwapGate("solana:mainnet");
-    const venue = cctpVenue((ref) => solanaClaimTx(solanaClaim({claimer: String(ref.claimer), blockhash: BLOCKHASH_REBUILD})));
+    const venue = cctpVenue((ref) => solanaClaimTx(solanaClaim({claimer: claimerOf(ref), blockhash: BLOCKHASH_REBUILD})));
     const watched = armSolanaClaim(venue, gate, "solana:mainnet", ME, solanaClaim());
     // Before the build nothing is armed: a write is refused.
     expect(gate.consume({chain: "solana:mainnet", method: "sendSerialized", raw: solanaClaim({blockhash: BLOCKHASH_REBUILD})})).toBe(false);
-    await watched.buildClaim!({intentId: "cctp:6:5:1000:x:1", claimer: ME}).catch(() => undefined); // another intent: refused by verifyClaim
+    // Another swap's intent (another recipient): the claim built for this one fails the venue's check — nothing armed.
+    await expect(watched.buildClaim!({intentId: `cctp:6:5:1000:${ATTACKER}:${AMOUNT}`, sourceTxHash: `0x${"ab".repeat(32)}`, claimer: ME})).rejects.toThrow(/doesn't match this swap/);
     expect(gate.remaining()).toBe(0);
     await watched.buildClaim!({intentId: `cctp:6:5:1000:${RECIPIENT}:${AMOUNT}`, sourceTxHash: `0x${"ab".repeat(32)}`, claimer: ME});
     expect(gate.consume({chain: "solana:mainnet", method: "sendSerialized", raw: solanaClaim()})).toBe(false); // the preview's own bytes: not what was armed
@@ -230,10 +236,13 @@ describe("a claim into Solana (Base → Solana)", () => {
   });
 
   it("needs a Solana wallet: an EVM signer is refused, and so is a wallet whose account switched", async () => {
-    const venue = cctpVenue((ref) => solanaClaimTx(solanaClaim({claimer: String(ref.claimer ?? ME)})));
+    const venue = cctpVenue((ref) => solanaClaimTx(solanaClaim({claimer: claimerOf(ref)})));
     const router = () => new CrossChainRouter([venue]);
     const evm = {family: "evm", chain: base, owner: EVM_RECIPIENT} as unknown as EvmSourceSigner;
-    await expect(claimSwap(TO_SOLANA_ID, evm, {router})).rejects.toThrow(/Connect a Solana wallet/);
+    // The page's own words, before the venue is asked at all (its id names the Solana destination).
+    await expect(claimSwap(TO_SOLANA_ID, evm, {router})).rejects.toThrow("Connect a Solana wallet to claim on Solana — nothing was sent.");
+    await expect(previewClaim(TO_SOLANA_ID, undefined, {router})).rejects.toThrow("Connect a Solana wallet to pay the claim on Solana — nothing was signed.");
+    expect(venue.refs).toHaveLength(0);
     const {sent, deps} = solanaClaimer();
     const switched = {family: "solana", wallet: {accounts: [{address: ATTACKER}]}, account: {address: ME}, rpcUrls: []} as unknown as SolanaSourceSigner;
     await expect(claimSwap(TO_SOLANA_ID, switched, {router, ...deps})).rejects.toThrow(/switched accounts/);
@@ -242,10 +251,10 @@ describe("a claim into Solana (Base → Solana)", () => {
 });
 
 describe("a claim on EVM of a burn from Solana (Solana → Base)", () => {
-  function evmSigner() {
+  function evmSigner(owner: `0x${string}` = EVM_RECIPIENT) {
     const calls: unknown[] = [];
     const wallet = {
-      getAddresses: async () => [EVM_RECIPIENT],
+      getAddresses: async () => [owner],
       getChainId: async () => 8453,
       sendTransaction: async (args: unknown) => {
         calls.push(args);
@@ -253,7 +262,7 @@ describe("a claim on EVM of a burn from Solana (Solana → Base)", () => {
       },
     } as unknown as WalletClient;
     const pub = {getCode: async () => undefined, getBlockNumber: async () => 10n, waitForTransactionReceipt: async () => ({status: "success", blockNumber: 1n})} as unknown as EvmSourceSigner["pub"];
-    const signer: EvmSourceSigner = {family: "evm", wallet, pub, chain: base, rpcUrls: [], owner: EVM_RECIPIENT, transport: "injected"};
+    const signer: EvmSourceSigner = {family: "evm", wallet, pub, chain: base, rpcUrls: [], owner, transport: "injected"};
     const reads = {
       getBalance: async () => 10n ** 18n,
       getAllowance: async () => 0n,
@@ -280,11 +289,26 @@ describe("a claim on EVM of a burn from Solana (Solana → Base)", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("refuses a Solana claim for an EVM route's id (the venue's check), and an EVM claim the gate didn't arm", async () => {
+  it("refuses a Solana claim for an EVM route's id (the venue's check)", async () => {
     const evmId = encodeSwapId("cctp", "cctp:6:3:1000:0xabc", "0xsrc");
-    const router = () => new CrossChainRouter([cctpVenue((ref) => solanaClaimTx(solanaClaim({claimer: String(ref.claimer)})))]);
+    const router = () => new CrossChainRouter([cctpVenue((ref) => solanaClaimTx(solanaClaim({claimer: claimerOf(ref)})))]);
     await expect(previewClaim(evmId, ME, {router})).rejects.toThrow(/doesn't match this swap/);
-    expect(new SwapGateRefusal().answered).toBe(true);
+  });
+
+  it("refuses an EVM rebuild the gate didn't arm (another attestation, still this swap's message) — the wallet is never asked", async () => {
+    const venue = cctpVenue((_ref, n) => baseClaimTx(EVM_RECIPIENT, n === 0 ? undefined : `0x${"44".repeat(65)}`));
+    const router = () => new CrossChainRouter([venue]);
+    const {signer, calls, reads} = evmSigner();
+    await expect(claimSwap(FROM_SOLANA_ID, signer, {router, evmReads: () => reads})).rejects.toBeInstanceOf(SwapGateRefusal);
+    expect(calls).toHaveLength(0);
+    expect(venue.refs).toHaveLength(2); // the preview, then claimSwap2's own rebuild — refused at the gate
+  });
+
+  it("may be paid by any EVM wallet on Base: a recipient pasted as an address still gets the USDC (no destination caller)", async () => {
+    const router = () => new CrossChainRouter([cctpVenue(() => baseClaimTx(EVM_RECIPIENT))]);
+    const {signer, calls, reads} = evmSigner(EVM_ATTACKER);
+    await claimSwap(FROM_SOLANA_ID, signer, {router, evmReads: () => reads});
+    expect(calls).toEqual([expect.objectContaining({to: MESSAGE_TRANSMITTER_V2, data: baseClaimTx(EVM_RECIPIENT).data})]);
   });
 });
 
@@ -434,15 +458,32 @@ describe("a burn into Solana (Base → Solana) at the gate", () => {
     ["burns another amount", {amount: AMOUNT + 1n}, /moves/],
     ["is a Standard burn where Fast was reviewed", {threshold: 2000}, /standard transfer/],
     ["takes more fee than the review leaves", {maxFee: 3_000n}, /leaves less/],
+    ["burns another token than Base's USDC", {token: "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2"}, /spends/],
   ] as const)("refuses a burn that %s", (_label, tamper, why) => {
     const res = checkPlanBrowser(plan(burnData(tamper)), toSolana, cctp);
     expect(res).toMatch(/isn't the one you reviewed/);
     expect(res).toMatch(why);
   });
 
-  it("keeps the pins: another contract is refused before the burn is read; EVM ↔ EVM is untouched", () => {
+  it("keeps the pins: another contract is refused before the burn is read", () => {
     expect(checkPlanBrowser(plan(burnData(), {source: {kind: "call", to: EVM_ATTACKER, data: burnData(), value: 0n, chainId: 8453}}), toSolana, cctp)).toMatch(/doesn't trust/);
     expect(checkPlanBrowser(plan(burnData(), {source: {kind: "call", to: TOKEN_MESSENGER_V2, data: burnData(), value: 1n, chainId: 8453}}), toSolana, cctp)).toMatch(/sends more|no value/);
+  });
+
+  it("refuses a recipient no wallet signs for: an off-curve address (a PDA — here a USDC token account itself)", () => {
+    const pda = S.associatedTokenAddress(RECIPIENT);
+    const mint = `0x${S.hexOf(S.pubkeyBytes(S.associatedTokenAddress(pda)))}` as const;
+    expect(checkPlanBrowser(plan(burnData({mintRecipient: mint}), {recipient: pda}), {...toSolana, recipient: pda}, cctp)).toMatch(/off the ed25519 curve/);
+    // The honest recipient (a wallet) is on the curve.
+    expect(checkPlanBrowser(plan(burnData()), toSolana, cctp)).toBeNull();
+  });
+
+  it("leaves EVM ↔ EVM CCTP to its pins, as before (its calldata isn't decoded here)", () => {
+    const ARB_USDC = "0xaf88d065e77c8cC2239327C5EDb3A432268e5831";
+    const evm: ReviewedSwap = {...toSolana, destChain: "eip155:42161", destToken: ARB_USDC, recipient: EVM_RECIPIENT};
+    const p = plan("0xdeadbeef", {destChain: "eip155:42161", destToken: ARB_USDC, recipient: EVM_RECIPIENT});
+    expect(checkPlanBrowser(p, evm, cctp)).toBeNull();
+    expect(checkPlanBrowser({...p, source: {kind: "call", to: EVM_ATTACKER, data: "0xdeadbeef", value: 0n, chainId: 8453}}, evm, cctp)).toMatch(/doesn't trust/);
   });
 });
 

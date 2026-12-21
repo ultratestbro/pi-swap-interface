@@ -22,7 +22,7 @@ import type {WebRoute} from "../../contracts/routes";
 import type {WalletFamily, WalletsApi} from "../../contracts/wallets";
 import {savedOverrides, usePorts} from "../../config";
 import {chainBySlugWeb, destTokenId} from "../../catalog";
-import {FYND_LICENSE_URL, ORDER_VENUES, PERMIT2_VENUES, balanceProblem, fyndRouterNotice, gasInNative, isStale, nativeShortfall, routeFloor} from "../../swap";
+import {FYND_LICENSE_URL, ORDER_VENUES, PERMIT2_VENUES, balanceProblem, fyndRouterNotice, gasInNative, isStale, nativeShortfall, routeFloor, solanaWalletAddress} from "../../swap";
 import {QUOTE_EXPIRED_TEXT, swapErrorText, swapFeeCap, uncappedFeeText} from "../../execute";
 import {statusView, swapSteps, wasInterrupted} from "../../activity";
 import {Button, Icon, ReviewSkeleton, Sheet, SheetHeader, SwapSteps, Text, TokenIcon, TxReviewCard, formatCountdown, showToast} from "../../ui";
@@ -89,22 +89,49 @@ export function afterConfirm(r: SwapRecord, toChainName: string): {step: "status
 /** The SOL a claim into Solana needs in the paying wallet: today's rent of its accounts (~0.0011 SOL) and the fee, with room (D73). */
 export const CLAIM_SOL_MIN = 1_500_000n;
 
+/** The SOL a CCTP burn from Solana needs: its event account's rent (~0.0014 SOL, locked) and the fee, with room (D73). */
+export const BURN_SOL_MIN = 1_500_000n;
+
+type SolBalance = Pick<SwapDraft["req"]["from"], "balance" | "amount"> | undefined;
+
 /**
- * Why CCTP into Solana can't be confirmed, or null (D73): its claim is a Solana transaction the connected Solana wallet
- * signs and pays (the network fee plus up to 0.003 SOL of rent). Without one, or with less than CLAIM_SOL_MIN SOL in it
- * once its balance is read, the USDC would sit burnt with no way to claim it from this page. A recipient pasted as an
- * address doesn't change who pays: the claim mints to it whichever Solana wallet sends it.
+ * Why CCTP into Solana can't be confirmed, or null (D73). The recipient must be a wallet (on the ed25519 curve): the
+ * USDC is minted to its USDC account, which nobody could move from an off-curve address — the gate refuses it too. The
+ * claim is a Solana transaction the connected Solana wallet signs and pays (the network fee plus up to 0.003 SOL of
+ * rent): without one, or with less than CLAIM_SOL_MIN SOL in it once its balance is read, the USDC would sit burnt
+ * with no way to claim it from this page. A recipient pasted as an address doesn't change who pays: the claim mints to
+ * it whichever Solana wallet sends it.
  */
 export function claimSolProblem(
   route: Pick<WebRoute, "provider"> | null | undefined,
   from: Pick<SwapDraft["req"]["from"], "caip2" | "family">,
   to: Pick<SwapDraft["req"]["to"], "caip2" | "family">,
   solana: {address: string} | null,
-  sol: Pick<SwapDraft["req"]["from"], "balance" | "amount"> | undefined,
+  sol: SolBalance,
+  recipient?: string,
 ): string | null {
   if (route?.provider !== "cctp" || to.family !== "solana" || from.caip2 === to.caip2) return null;
+  if (recipient !== undefined && !solanaWalletAddress(recipient))
+    return "This Solana address isn't a wallet (it's off the ed25519 curve): USDC minted to it by CCTP could never be moved. Send to a wallet address.";
   if (!solana) return "The USDC is claimed on Solana by a transaction your Solana wallet pays (about 0.0015 SOL) — connect one first.";
   if (sol?.balance === "loaded" && BigInt(sol.amount) < CLAIM_SOL_MIN) return "Claiming the USDC on Solana costs about 0.0015 SOL from your Solana wallet — add SOL to it first.";
+  return null;
+}
+
+/**
+ * Why CCTP from Solana can't be confirmed, or null (D73): its burn writes the message into a new account whose rent
+ * (~0.0014 SOL) the wallet pays and leaves locked, plus the fee. With less than BURN_SOL_MIN SOL once the balance is
+ * read, the burn would fail its simulation; say so before the wallet is asked.
+ */
+export function burnSolProblem(
+  route: Pick<WebRoute, "provider"> | null | undefined,
+  from: Pick<SwapDraft["req"]["from"], "caip2" | "family">,
+  to: Pick<SwapDraft["req"]["to"], "caip2">,
+  sol: SolBalance,
+): string | null {
+  if (route?.provider !== "cctp" || from.family !== "solana" || from.caip2 === to.caip2) return null;
+  if (sol?.balance === "loaded" && BigInt(sol.amount) < BURN_SOL_MIN)
+    return "Burning USDC on Solana locks about 0.0015 SOL of account rent and pays the network fee — add SOL to your Solana wallet first.";
   return null;
 }
 
@@ -177,7 +204,8 @@ export function ReviewSheet({open, draft, tokens, wallets, slippage, onClose, on
       ? `Not enough ${native.symbol}: the bridge fee (${amountText(route.nativeFee, native.decimals, native.symbol)}) is paid on top${from.contract === null ? " of the amount" : ""} — ${amountText(short, native.decimals, native.symbol)} short${from.contract === null ? ". MAX with this route leaves room for it" : ""}`
       : null) ??
     (uncapped && native ? uncappedFeeText(native.symbol) : null) ??
-    claimSolProblem(route, from, to, wallets.solana, tokens.byKey.get("solana:native"));
+    claimSolProblem(route, from, to, wallets.solana, tokens.byKey.get("solana:native"), req.recipient) ??
+    burnSolProblem(route, from, to, tokens.byKey.get("solana:native"));
   const locked = phase.step === "executing" || phase.step === "issuing";
 
   // Confirmed: follow the record until the swap is broadcast (→ status) or stops before it (→ why).

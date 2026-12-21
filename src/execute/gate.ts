@@ -34,6 +34,7 @@ import type {Quote, QuoteParams, RemotePins} from "@anywalletkit/protocol-swap2-
 import {cctpVerifyQuote} from "@anywalletkit/protocol-swap2-cctp/provider";
 import {FINALITY_FAST, FINALITY_STANDARD, cctpEndpoint, isSolanaEndpoint} from "@anywalletkit/protocol-swap2-cctp/config";
 import {solanaIntentId} from "@anywalletkit/protocol-swap2-cctp/solana";
+import {solanaWalletAddress} from "../swap/recipient";
 import {PERMIT2_ADDRESS, PERMIT2_TRANSFER_TYPES, appendPermit2Signature} from "@anywalletkit/protocol-swap2-core/util";
 import {GPV2_ORDER_FIELDS, GPV2_VAULT_RELAYER, assertGpv2Order, assertGpv2Permit, isGpv2Order, readPermit2WitnessOrder, samePermit2WitnessOrder} from "@anywalletkit/protocol-swap2-core";
 import {FUSION_DOMAIN_NAME, FUSION_DOMAIN_VERSION, FUSION_ORDER_TYPES, MAKER_TRAITS, checkFusionOrder} from "@anywalletkit/protocol-swap2-1inch/fusion";
@@ -685,8 +686,11 @@ const CCTP_THRESHOLD: Readonly<Record<string, number>> = {fast: FINALITY_FAST, s
  * itself — the EVM source's `depositForBurn` calldata, or the Solana source's serialized `deposit_for_burn` — is decoded
  * by the package's own `cctpVerifyQuote`, held to the REVIEW and not to the quote it came with: the request and the
  * quote it is checked as are rebuilt here from the reviewed route (its networks, USDC on both, the amount, the
- * recipient, the reviewed minimum as the floor, the reviewed Fast / Standard pick and the intent id that names them),
- * with only the plan's burn bytes and its own `minDestAmount` taken from the plan. So the burn must be exactly the
+ * recipient, the reviewed minimum as the floor and the reviewed Fast / Standard pick), with only the plan's burn bytes
+ * and its own `minDestAmount` taken from the plan. The plan carries no intent id, so the quote is given the one the
+ * review names and the package's intent-id comparison holds by construction: it adds nothing here, the decoded burn
+ * does. A Solana recipient must be a wallet — a point on the ed25519 curve: USDC is minted to its USDC token account,
+ * and an address off the curve (a program-derived one) has no key to ever move it. So the burn must be exactly the
  * reviewed amount of the source domain's native USDC, to the reviewed recipient (its USDC token account when it is a
  * Solana wallet; left-padded when it is an EVM address), on the destination's domain, with no destination caller, at
  * the reviewed finality, and with a `maxFee` that leaves at least the reviewed minimum. From EVM: one call to the
@@ -704,6 +708,7 @@ export function cctpSolanaProblem(plan: Swap2ExecutionPlan, r: ReviewedSwap): st
   const threshold = r.routeId !== undefined ? CCTP_THRESHOLD[r.routeId] : undefined;
   if (threshold === undefined) return "a CCTP transfer without the Fast or Standard route you reviewed";
   if (isSolanaEndpoint(src) ? r.fromContract !== src.usdc : !same(r.fromContract ?? undefined, src.usdc)) return "a CCTP burn of another token than the source network's USDC";
+  if (isSolanaEndpoint(dst) && !solanaWalletAddress(r.recipient)) return "a CCTP transfer into Solana to an address no wallet signs for (off the ed25519 curve)";
   const s = plan.source;
   let txRequest: NonNullable<Quote["txRequest"]>;
   if (s.kind === "serialized") txRequest = {serializedTx: s.serializedTx, value: "0"};

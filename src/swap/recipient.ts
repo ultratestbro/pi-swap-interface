@@ -7,7 +7,20 @@
  * Addresses only: a name would be one more lookup between review and signing.
  */
 import type {Family, SwapRecipient} from "../contracts/domain";
+import {isOnCurve, isSolanaAddress, pubkeyBytes} from "@anywalletkit/protocol-swap2-cctp/solana";
 import {checkRecipient} from "../catalog";
+
+/**
+ * A Solana address a wallet can sign for: 32 bytes on the ed25519 curve. A program-derived address is off it — tokens
+ * sent to its associated token account (CCTP's mint into Solana, D73) can only ever be moved by its program.
+ */
+export function solanaWalletAddress(address: string): boolean {
+  try {
+    return isSolanaAddress(address) && isOnCurve(pubkeyBytes(address));
+  } catch {
+    return false;
+  }
+}
 
 export function swapRecipient(input: string, to: {family: Family; chainName: string; owner: string | null}): SwapRecipient {
   const c = checkRecipient(input, to.family);

@@ -2462,8 +2462,10 @@ Solana (domain 5) to CCTP and a Solana claim to the engine. The mobile wallet sh
 - **The burn, held to the review in the gate** (pins.ts `{kind: "pins", pins: cctpPins, check, solana}` →
   gate.ts `cctpSolanaProblem`): for a plan to or from Solana, the package's own `cctpVerifyQuote` decodes the burn
   against a request and quote rebuilt from the REVIEW (networks, USDC on both, amount, recipient, the reviewed minimum
-  as floor, the reviewed Fast / Standard pick and the intent id that names them; only the burn bytes and the plan's
-  `minDestAmount` come from the plan). From EVM (after the pins: TokenMessengerV2 as the one call target and spender):
+  as floor, the reviewed Fast / Standard pick; only the burn bytes and the plan's `minDestAmount` come from the plan).
+  The plan carries no intent id, so the package's intent-id comparison holds by construction and adds nothing here;
+  the decoded burn does. A Solana recipient must be on the ed25519 curve (a wallet): the mint goes to its USDC account,
+  which no key could ever move for a program-derived address — refused in the gate and, before Confirm, in the review. From EVM (after the pins: TokenMessengerV2 as the one call target and spender):
   `depositForBurn` of exactly the input, no value, domain 5, `mintRecipient` = the recipient's USDC token account, no
   destination caller, the reviewed finality, a `maxFee` that leaves the minimum. From Solana: no lookup table; signed by
   the reviewed wallet (fee payer, unsigned yet) and the event account (its signature valid) only; the compute budget
@@ -2490,11 +2492,20 @@ Solana (domain 5) to CCTP and a Solana claim to the engine. The mobile wallet sh
   0.003 SOL, of rent besides the fee; no token leaving). `delegate` forwards `verifyClaim` (claimSwap2 requires it on
   Solana). The EVM claim of a Solana burn is the usual armed `receiveMessage`, now also run through `verifyClaim`.
 - **Screens.** Review: CCTP into Solana is refused at Confirm without a connected Solana wallet, or with less than
-  0.0015 SOL in it once its balance is read (`claimSolProblem`; the USDC would sit burnt with no way to claim it here);
+  0.0015 SOL in it once its balance is read (`claimSolProblem`; the USDC would sit burnt with no way to claim it here),
+  or to an off-curve recipient; CCTP from Solana with less than 0.0015 SOL once read (`burnSolProblem`: the event
+  account's locked rent and the fee);
   the Route row says "claim on arrival, up to 0.003 SOL"; from Solana the Fees row says "+ network fee and ≈ 0.0015 SOL
   rent that stays locked". Status: the claim confirm names the payer and the rent; "Claim needed" names the rent; a
   claim just sent reads pending for 90 s (`CLAIM_SETTLE_MS`, `claimedAt` on the record) even if the status asks for it
   again — a Solana claim lives one blockhash and the venue reads an unknown signature as "claim again".
+- **Who may claim** (decided in review, 2026-12-21): for CCTP, any connected wallet of the destination family — on EVM
+  as on Solana, whatever the source. Every CCTP burn names no destination caller (the module builds none; the gate holds
+  a burn to or from Solana to that), and `receiveMessage` mints to the burn's recipient whoever sends it, so a swap from
+  Solana to a pasted EVM address (whose payer is a Solana account) can be claimed by any EVM wallet there. The confirm
+  names the payer ("paid by …") and the recipient. Another two-phase venue would keep the old rule (the wallet that made
+  the swap or receives it). A claim on Solana with a non-Solana signer is refused in the page's words before the venue
+  is asked (its id names the Solana destination).
 - **Not yet.** No funded run (the package has none on Solana either). The owner's runs: Base → Solana Fast and Standard
   into the own wallet and into a pasted address with no USDC account yet (the claim creates it; rent ≤ 0.003 SOL), and
   Solana → Base Fast and Standard with Phantom (and one more Wallet Standard wallet): the wallet must accept a message

@@ -21,6 +21,8 @@ import {CrossChainRouter} from "@anywalletkit/protocol-swap2-router/router";
 import {RouterSwap2Protocol} from "@anywalletkit/protocol-swap2-router/swap2/router";
 import {Swap2StatusError} from "@anywalletkit/protocol-swap2-core/errors";
 import {decodeSolanaWire} from "@anywalletkit/protocol-swap2-core";
+import {isSolanaEndpoint} from "@anywalletkit/protocol-swap2-cctp/config";
+import {parseSolanaIntent} from "@anywalletkit/protocol-swap2-cctp/solana";
 import type {CrossChainProvider, IntentRef, UnsignedTx} from "@anywalletkit/protocol-swap2-core/types";
 import type {ClaimPreview, ClaimResult, EvmSourceSigner, SolanaSourceSigner, SourceSigner} from "../contracts/execution";
 import {base64ToBytes, chainByCaip2Web} from "../catalog";
@@ -150,6 +152,18 @@ export function armSolanaClaim(provider: CrossChainProvider, gate: SwapGate, cla
 }
 
 /**
+ * Whether the claim of this swap is on Solana, read from its id alone (CCTP's Solana routes name both domains in the
+ * intent id, cctp 0.7): so a claim that needs a Solana wallet is refused in this page's words before the venue is asked.
+ */
+function claimsOnSolana(ref: {provider: string; intentId: string}): boolean {
+  if (ref.provider !== "cctp") return false;
+  const intent = parseSolanaIntent(ref.intentId);
+  return !!intent && isSolanaEndpoint(intent.dst);
+}
+
+const NEEDS_SOLANA = "Connect a Solana wallet to pay the claim on Solana — nothing was signed.";
+
+/**
  * The claim a two-phase swap needs now (read-only; null while the attestation is pending), checked against the swap
  * and shown before the user confirms. `claimer`: the Solana address that will sign and pay a claim on Solana (the
  * venue builds it for that fee payer; the USDC goes to the swap's recipient whoever pays).
@@ -157,6 +171,7 @@ export function armSolanaClaim(provider: CrossChainProvider, gate: SwapGate, cla
 export async function previewClaim(id: string, claimer?: string, deps: ClaimDeps = {}): Promise<ClaimPreview | null> {
   const ref = decodeSwapId(id);
   if (!ref) throw refusal("This isn't a swap id.");
+  if (!claimer && claimsOnSolana(ref)) throw refusal(NEEDS_SOLANA);
   const provider = (deps.router ?? appRouter)().getProvider(ref.provider);
   if (!provider?.buildClaim) return null;
   const intent: IntentRef = {intentId: ref.intentId, ...(ref.sourceTxHash ? {sourceTxHash: ref.sourceTxHash} : {}), ...(claimer ? {claimer} : {})};
@@ -165,7 +180,7 @@ export async function previewClaim(id: string, claimer?: string, deps: ClaimDeps
   const claim = claimShape(tx);
   if (!claim) throw refusal(MALFORMED);
   if (claim.kind === "serialized") {
-    if (!claimer) throw refusal("Connect a Solana wallet to pay the claim — nothing was signed.");
+    if (!claimer) throw refusal(NEEDS_SOLANA);
     let wire: ReturnType<typeof decodeSolanaWire>;
     try {
       wire = decodeSolanaWire(claim.serializedTx);
@@ -186,6 +201,7 @@ export async function claimSwap(id: string, signer: SourceSigner, deps: ClaimDep
   const ref = decodeSwapId(id);
   if (!ref) throw refusal("This isn't a swap id.");
   const claimer = signer.family === "solana" ? signer.account.address : undefined;
+  if (!claimer && claimsOnSolana(ref)) throw refusal("Connect a Solana wallet to claim on Solana — nothing was sent.");
   const claim = await previewClaim(id, claimer, deps);
   if (!claim) throw new Swap2StatusError("swap2: the claim isn't ready yet — the attestation is still pending. Try again in a minute.");
   const chainName = chainByCaip2Web(claim.chain)?.name ?? claim.chain;

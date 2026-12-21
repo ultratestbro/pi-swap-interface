@@ -232,3 +232,55 @@ describe("a claim into Solana (CCTP, D73)", () => {
     expect(view.textContent).toMatch(/Connect a Solana wallet to claim it — it pays the network fee and up to 0\.003 SOL of rent\./);
   });
 });
+
+describe("a CCTP claim on EVM: any wallet there may pay it (D73)", () => {
+  const PASTED = "0x3333333333333333333333333333333333333333";
+  const fromSolana = () =>
+    record({
+      id: `awk1.cctp.y.${"5".repeat(87)}`,
+      accountId: "solana:HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk",
+      provider: "cctp",
+      status: "action-required",
+      fromChain: "solana:mainnet",
+      fromSlug: "solana",
+      fromSymbol: "USDC",
+      toChain: "eip155:8453",
+      toSlug: "base",
+      toSymbol: "USDC",
+      toDecimals: 6,
+      recipient: PASTED,
+    });
+
+  it("Solana → a pasted Base address: the connected EVM wallet claims, the confirm naming who pays and who receives", async () => {
+    const previewClaim = vi.fn(async () => ({chain: "eip155:8453", kind: "call" as const, to: "0x81D40F21F12A8F0E3252Bccb954D722d4c464B64", data: "0x57ecfd28", value: 0n}));
+    const evm = {family: "evm", address: DEMO_EVM_ADDRESS, chainId: 8453, walletName: "MetaMask", transport: "injected"} as const;
+    const ports: AppPorts = {...demoPorts, activity: {...demoPorts.activity, useSwap: () => fromSolana()}, execute: {...demoPorts.execute, previewClaim}};
+    const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+    render(
+      <QueryClientProvider client={client}>
+        <PortsProvider ports={ports}>
+          <StatusView id={fromSolana().id} wallets={{...wallets, evm}} onClose={vi.fn()} onTryAgain={vi.fn()} onConnect={vi.fn()} />
+        </PortsProvider>
+      </QueryClientProvider>,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("swap-claim"));
+    });
+    // An EVM claim is built for nobody in particular: no claimer is passed.
+    expect(previewClaim).toHaveBeenCalledWith(`awk1.cctp.y.${"5".repeat(87)}`, undefined);
+    expect(screen.getByTestId("swap-claim-confirm").textContent).toMatch(/to mint your USDC to 0x333333…333333, paid by 0x709979…dc79C8: the network fee in ETH\./);
+  });
+
+  it("without an EVM wallet: asks for any one, naming where the USDC goes", () => {
+    const view = renderStatus(fromSolana());
+    expect(within(view).queryByTestId("swap-claim")).toBeNull();
+    expect(view.textContent).toMatch(/Connect a wallet on Base to claim it — any one can pay the network fee; the USDC goes to 0x333333…333333\./);
+  });
+
+  it("another two-phase venue keeps the old rule: only the wallet that made the swap or receives it", () => {
+    const evm = {family: "evm", address: "0x4444444444444444444444444444444444444444", chainId: 1, walletName: "MetaMask", transport: "injected"} as const;
+    const view = renderStatus(record({status: "action-required"}), {...wallets, evm});
+    expect(within(view).queryByTestId("swap-claim")).toBeNull();
+    expect(view.textContent).toMatch(/Connect the wallet that made this swap to claim it\./);
+  });
+});
